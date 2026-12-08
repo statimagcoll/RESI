@@ -100,8 +100,8 @@ r_nlshc <- function (nlsout, type = "HC")
 #'
 #' `vcovfunc`/`vcov.args` define the reported tests. When `resi.vcovfunc` is
 #' NULL, the RESI uses the unadjusted version of `vcovfunc`: HC0 for
-#' `sandwich::vcovHC` (its population target has no leverage inflation),
-#' otherwise `vcovfunc` itself. `resi.vcov.args`, when supplied, replaces the
+#' `sandwich::vcovHC` and CR0 for `clubSandwich::vcovCR` (their population
+#' targets have no small-sample inflation), otherwise `vcovfunc` itself. `resi.vcov.args`, when supplied, replaces the
 #' derived arguments.
 #' @return List with `vcovfunc`, `vcov.args` and `same` (whether it equals the
 #'   test covariance).
@@ -114,6 +114,8 @@ r_nlshc <- function (nlsout, type = "HC")
     args = if (!is.null(resi.vcov.args)) resi.vcov.args
            else if (identical(vcovfunc, sandwich::vcovHC))
              utils::modifyList(vcov.args, list(type = "HC0"))
+           else if (identical(vcovfunc, clubSandwich::vcovCR))
+             utils::modifyList(vcov.args, list(type = "CR0"))
            else vcov.args
   } else {
     fun = resi.vcovfunc

@@ -281,6 +281,7 @@ resi(model.full, ...)
   vcov.args = list(),
   ci.method = c("normal", "qf", "cf", "none"),
   ci.design = TRUE,
+  ci.vcov.type = c("CR2", "CR0"),
   ...
 )
 
@@ -293,6 +294,7 @@ resi(model.full, ...)
   vcov.args = list(),
   ci.method = c("normal", "qf", "cf", "none"),
   ci.design = TRUE,
+  ci.vcov.type = c("CR2", "CR0"),
   ...
 )
 
@@ -313,8 +315,11 @@ resi(model.full, ...)
   coefficients = TRUE,
   vcovfunc = stats::vcov,
   vcov.args = list(),
-  ci.method = c("qf", "none"),
+  ci.method = c("qf", "normal", "cf", "none"),
   unbiased = TRUE,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 }
@@ -363,11 +368,11 @@ One of `"boot"` (bootstrap), `"qf"` (quadratic-form inversion, default for lm an
 `"normal"` (normal approximation), or `"cf"` (Cornish-Fisher inversion).
 See `resi_pe_asymptotic` for details on the asymptotic methods.}
 
-\item{resi.vcovfunc}{Covariance estimator defining the RESI point estimate. By default (`NULL`), the unadjusted version of `vcovfunc`: HC0 for \link[sandwich]{vcovHC}, otherwise `vcovfunc` itself. See the Covariance estimators section.}
+\item{resi.vcovfunc}{Covariance estimator defining the RESI point estimate. By default (`NULL`), the unadjusted version of `vcovfunc`: HC0 for \link[sandwich]{vcovHC}, CR0 for \link[clubSandwich]{vcovCR}, otherwise `vcovfunc` itself. See the Covariance estimators section.}
 
 \item{resi.vcov.args}{List, additional arguments to be passed to the RESI covariance estimator. By default (`NULL`), derived from `vcov.args` as described for `resi.vcovfunc`; if supplied, it replaces them (e.g. `list(type = "HC3")` reproduces the RESI estimates of earlier package versions).}
 
-\item{ci.vcov.type}{Character, HC leverage weighting used to estimate the variance of the RESI estimate for asymptotic confidence intervals (lm and glm). By default, `"HC3"`. See \code{\link{resi_pe_asymptotic}}.}
+\item{ci.vcov.type}{Character, small-sample adjustment of the residuals (lm, glm: HC type, default `"HC3"`, see \code{\link{resi_pe_asymptotic}}) or cluster scores (`lmerMod`, `lme`: `"CR2"` (default) or `"CR0"`) used to estimate the variance of the RESI estimate for asymptotic confidence intervals.}
 
 \item{ci.design}{Logical; for `lmerMod` and `lme` CIs, include the
 variability of the cluster-level design.}
@@ -460,10 +465,11 @@ covariances; other fits return point estimates only, with a warning.
 models whose random effects are nested in an outermost cluster. CIs use
 cluster-level influence functions (`ci.method` one of `"normal"`, `"qf"`,
 `"cf"`; coefficients get the signed normal CI for `"qf"`). Use
-`vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR` (e.g.
-`vcov.args = list(type = "CR2")`) for cluster-robust intervals;
-cluster-robust intervals use t / F references with g - 1 denominator
-degrees of freedom (g = number of clusters).
+`vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR`
+(default) for cluster-robust intervals. Cluster-robust RESI estimates use
+CR0 and their CIs use CR2-adjusted cluster scores (`ci.vcov.type`) with
+t / F references with g - 1 denominator degrees of freedom (g = number of
+clusters); see the Covariance estimators section.
 `ci.design = TRUE` (default) treats the cluster covariate profiles as
 sampled; `FALSE` gives intervals conditional on the observed design.
 `ci.method = "none"` returns point estimates only. ANOVA CIs are for the
@@ -471,29 +477,31 @@ joint Wald test of each term's columns (Type II without interactions).
 
 \item \code{resi(glmmTMB)}: RESI point and interval estimation for glmmTMB models - Gaussian only
 
-\item \code{resi(gam)}: RESI point and quadratic-form interval estimation for
-generalized additive models (\code{mgcv::gam} and \code{mgcv::bam}).
-The default covariance is model-based; use a gam-compatible
-\code{vcovfunc} to request another covariance estimator, for example
-\code{function(object) stats::vcov(object, sandwich = TRUE)}.
-Confidence intervals condition on the fitted smoothing parameters; their
-estimation uncertainty is not included separately.
+\item \code{resi(gam)}: RESI point and asymptotic interval estimation for
+generalized additive models (\code{mgcv::gam} and \code{mgcv::bam}). Tests
+come from \code{mgcv::summary.gam} with \code{vcovfunc} (default
+model-based \code{Vp}). The RESI and its CI come from the fixed-basis refit
+described in \code{\link{resi_pe}}, with the lm/glm covariance roles
+(\code{resi.vcovfunc}, \code{resi.vcov.args}: HC0 by default;
+\code{ci.vcov.type}: HC3 by default) and \code{ci.method} \code{"qf"},
+\code{"normal"} or \code{"cf"} as in \code{\link{resi_pe_asymptotic}}.
 
 }}
 \section{Covariance estimators}{
 
 The covariance plays three roles, each with its own argument:
 \tabular{lll}{
-  \strong{Role} \tab \strong{Argument} \tab \strong{Default (lm, glm)} \cr
-  Tests: standard errors, test statistics, p-values \tab `vcovfunc`, `vcov.args` \tab \link[sandwich]{vcovHC} (HC3) \cr
-  RESI point estimate \tab `resi.vcovfunc`, `resi.vcov.args` \tab unadjusted `vcovfunc` (HC0) \cr
-  Variance of the RESI estimate (asymptotic CIs) \tab `ci.vcov.type` \tab `"HC3"` \cr
+  \strong{Role} \tab \strong{Argument} \tab \strong{Default: lm, glm; lmerMod, lme} \cr
+  Tests: standard errors, test statistics, p-values \tab `vcovfunc`, `vcov.args` \tab HC3; CR3 (\link[clubSandwich]{vcovCR}) \cr
+  RESI point estimate \tab `resi.vcovfunc`, `resi.vcov.args` \tab unadjusted `vcovfunc`: HC0; CR0 \cr
+  Variance of the RESI estimate (asymptotic CIs) \tab `ci.vcov.type` \tab `"HC3"`; `"CR2"` \cr
 }
-HC3 is preferred for uncertainty (tests and CIs) because it corrects the
-finite-sample downward bias of the sandwich at high-leverage points. The
-RESI, however, is a parameter defined by the population (unadjusted)
-sandwich; HC3's leverage inflation makes the point estimate biased low, so
-the RESI uses HC0. As a result, the RESI column is not a transformation of
+HC3 (CR2/CR3 for clustered fits) is preferred for uncertainty (tests and
+CIs) because it corrects the finite-sample downward bias of the sandwich at
+high-leverage points or clusters. The RESI, however, is a parameter defined
+by the population (unadjusted) sandwich; the small-sample inflation makes
+the point estimate biased low, so the RESI uses HC0 (CR0). The CI is
+centered at this estimate. As a result, the RESI column is not a transformation of
 the reported test statistic when the two covariances differ. With
 `vcovfunc = stats::vcov`, the RESI is model-based as well. Bootstrap CIs
 resample the RESI point estimate. For glm in small samples (about n <= 100)

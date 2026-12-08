@@ -277,13 +277,14 @@
   }
   if (!is.null(cluster)) vcov.args$cluster <- cluster
   fast_cr2 <- identical(vcovfunc, clubSandwich::vcovCR) &&
-    identical(vcov.args$type, "CR2") && all(names(vcov.args) %in% c("type", "cluster")) &&
+    isTRUE(vcov.args$type %in% c("CR0", "CR2")) && all(names(vcov.args) %in% c("type", "cluster")) &&
     !is.null(vcov.args$cluster) &&
     ((inherits(model.full, "lmerMod") && all(stats::weights(model.full) == 1)) ||
        (inherits(model.full, "lme") && is.null(.mixedCiLmeUnsupported(model.full))))
   function(object) {
     if (fast_cr2) {
-      out <- tryCatch(.mixedCiCR2(object, vcov.args$cluster), error = function(e) NULL)
+      out <- tryCatch(.mixedCiRobustVcov(object, vcov.args$cluster, vcov.args$type),
+                      error = function(e) NULL)
       if (!is.null(out)) return(out)
     }
     do.call(vcovfunc, c(list(object), vcov.args))
@@ -291,7 +292,24 @@
 }
 
 .resi_pe_mixed <- function(model.full, engine, anova, vcovfunc, Anova.args,
-                           vcov.args, unbiased, n, level, cluster, include_level) {
+                           vcov.args, unbiased, n, level, cluster, include_level,
+                           resi.vcovfunc = NULL, resi.vcov.args = NULL) {
+  # Tests use vcovfunc; the RESI columns use the RESI point-estimator
+  # covariance (CR0 by default for clubSandwich::vcovCR).
+  spec <- .resi_vcov_spec(vcovfunc, vcov.args, resi.vcovfunc, resi.vcov.args)
+  if (!spec$same) {
+    fit_with <- function(fun, args) {
+      .resi_pe_mixed(model.full, engine, anova, fun, Anova.args, args, unbiased,
+                     n, level, cluster, include_level, fun, args)
+    }
+    out <- fit_with(vcovfunc, vcov.args)
+    est <- fit_with(spec$vcovfunc, spec$vcov.args)
+    for (tab in c("coefficients", "anova")) {
+      if (!is.null(out[[tab]])) out[[tab]][, "RESI"] <- est[[tab]][, "RESI"]
+    }
+    out$estimates <- est$estimates
+    return(out)
+  }
   design <- .resiMixedModelDesign(model.full, engine)
   scale_map <- .resiMixedScaleMap(design, n, level)
   cluster_vec <- .resiMixedCluster(cluster, design, model.full, engine)
@@ -405,9 +423,11 @@ resi_pe.lmerMod <- function(model.full, anova = TRUE,
                             vcovfunc = clubSandwich::vcovCR,
                             Anova.args = list(), vcov.args = list(),
                             unbiased = TRUE, n = NULL, level = NULL, cluster = NULL,
-                            include_level = TRUE, ...) {
+                            include_level = TRUE, resi.vcovfunc = NULL,
+                            resi.vcov.args = NULL, ...) {
   .resi_pe_mixed(model.full, "lmerMod", anova, vcovfunc, Anova.args,
-                 vcov.args, unbiased, n, level, cluster, include_level)
+                 vcov.args, unbiased, n, level, cluster, include_level,
+                 resi.vcovfunc, resi.vcov.args)
 }
 
 #' @describeIn resi_pe Mixed-model RESI point estimation
@@ -416,7 +436,9 @@ resi_pe.lme <- function(model.full, anova = TRUE,
                         vcovfunc = clubSandwich::vcovCR,
                         Anova.args = list(), vcov.args = list(),
          unbiased = TRUE, n = NULL, level = NULL, cluster = NULL,
-                        include_level = TRUE, ...) {
+                        include_level = TRUE, resi.vcovfunc = NULL,
+                        resi.vcov.args = NULL, ...) {
   .resi_pe_mixed(model.full, "lme", anova, vcovfunc, Anova.args,
-       vcov.args, unbiased, n, level, cluster, include_level)
+                 vcov.args, unbiased, n, level, cluster, include_level,
+                 resi.vcovfunc, resi.vcov.args)
 }

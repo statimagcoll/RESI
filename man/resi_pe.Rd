@@ -211,6 +211,8 @@ resi_pe(...)
   level = NULL,
   cluster = NULL,
   include_level = TRUE,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
 
@@ -225,6 +227,8 @@ resi_pe(...)
   level = NULL,
   cluster = NULL,
   include_level = TRUE,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
 
@@ -236,6 +240,9 @@ resi_pe(...)
   unbiased = TRUE,
   vcovfunc = stats::vcov,
   vcov.args = list(),
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  .lm_resi = NULL,
   ...
 )
 }
@@ -309,6 +316,8 @@ level sum of squares lying between units of that grouping factor within
 the next-outer one. The remainder, `1 - sum`, is the share varying within
 the innermost group. Values are `NA` for the intercept and for
 non-nested grouping factors.}
+
+\item{.lm_resi}{Internal: precomputed fixed-basis RESI tables.}
 }
 \value{
 Returns a list containing RESI point estimates
@@ -350,22 +359,22 @@ per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
 specified clustering into account, while the cross-sectional RESI is estimated
 using a model where each measurement is its own cluster.
 
-For \code{gam} and \code{bam} models, the RESI is computed from
-the Wald statistics reported by \code{mgcv::summary.gam}. The default
-covariance is the model-based \code{Vp}; a user-supplied \code{vcovfunc}
-can provide another covariance, for example
-\code{function(object) stats::vcov(object, sandwich = TRUE)}.
-Parametric coefficients use \code{\link{t2S}} (or \code{\link{z2S}} when
-the scale parameter is known). Smooth terms use \code{\link{f2S}} with the
-reference degrees of freedom \code{Ref.df} and the residual degrees of
-freedom \code{n - sum(edf)} (or \code{\link{chisq2S}} when the scale is
-known). The smooth-term target is the RESI of the fixed-basis projection
-of the population smooth function, net of the other terms (T2(k)); it can
-depend on the basis and penalty. Penalized terms without an unpenalized
-null space
-(\code{bs = "re"}, shrinkage bases, or \code{select = TRUE}) are tested by
-mgcv with a different statistic, so their RESI is \code{NA}. The overall
-test is not computed for these models.
+For \code{gam} and \code{bam} models, the tests (standard errors,
+statistics, p-values) are those of \code{mgcv::summary.gam} with the
+covariance from \code{vcovfunc} (default: model-based \code{Vp}; e.g.
+\code{function(object) stats::vcov(object, sandwich = TRUE)}). The RESI
+targets the fixed-basis projection of the population smooth functions,
+net of the other terms (T2(k)), and is estimated as for \code{lm}/\code{glm}
+from the unpenalized refit on the same basis: an \code{lm} (Gaussian,
+identity link) or \code{glm} on the model-matrix columns, one term per
+parametric term and per smooth. \code{resi.vcovfunc}/\code{resi.vcov.args}
+are applied to this refit (default HC0 \link[sandwich]{vcovHC}). Fits with
+extended families, prior weights or offsets, or a rank-deficient refit, use
+the RESI of the \code{summary.gam} statistics instead (\code{\link{t2S}}/
+\code{\link{z2S}}; \code{\link{f2S}}/\code{\link{chisq2S}} with
+\code{Ref.df}), with a warning. Penalized terms without an unpenalized
+null space (\code{bs = "re"}, shrinkage bases, or \code{select = TRUE})
+have RESI \code{NA}. The overall test is not computed for these models.
 }
 \section{Methods (by class)}{
 \itemize{

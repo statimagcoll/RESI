@@ -1,25 +1,27 @@
 #' @describeIn resi_pe RESI point estimation for generalized additive models
 #'   (\code{mgcv::gam} and \code{mgcv::bam} fits)
-#' @details For \code{gam} and \code{bam} models, the RESI is computed from
-#' the Wald statistics reported by \code{mgcv::summary.gam}. The default
-#' covariance is the model-based \code{Vp}; a user-supplied \code{vcovfunc}
-#' can provide another covariance, for example
-#' \code{function(object) stats::vcov(object, sandwich = TRUE)}.
-#' Parametric coefficients use \code{\link{t2S}} (or \code{\link{z2S}} when
-#' the scale parameter is known). Smooth terms use \code{\link{f2S}} with the
-#' reference degrees of freedom \code{Ref.df} and the residual degrees of
-#' freedom \code{n - sum(edf)} (or \code{\link{chisq2S}} when the scale is
-#' known). The smooth-term target is the RESI of the fixed-basis projection
-#' of the population smooth function, net of the other terms (T2(k)); it can
-#' depend on the basis and penalty. Penalized terms without an unpenalized
-#' null space
-#' (\code{bs = "re"}, shrinkage bases, or \code{select = TRUE}) are tested by
-#' mgcv with a different statistic, so their RESI is \code{NA}. The overall
-#' test is not computed for these models.
+#' @details For \code{gam} and \code{bam} models, the tests (standard errors,
+#' statistics, p-values) are those of \code{mgcv::summary.gam} with the
+#' covariance from \code{vcovfunc} (default: model-based \code{Vp}; e.g.
+#' \code{function(object) stats::vcov(object, sandwich = TRUE)}). The RESI
+#' targets the fixed-basis projection of the population smooth functions,
+#' net of the other terms (T2(k)), and is estimated as for \code{lm}/\code{glm}
+#' from the unpenalized refit on the same basis: an \code{lm} (Gaussian,
+#' identity link) or \code{glm} on the model-matrix columns, one term per
+#' parametric term and per smooth. \code{resi.vcovfunc}/\code{resi.vcov.args}
+#' are applied to this refit (default HC0 \link[sandwich]{vcovHC}). Fits with
+#' extended families, prior weights or offsets, or a rank-deficient refit, use
+#' the RESI of the \code{summary.gam} statistics instead (\code{\link{t2S}}/
+#' \code{\link{z2S}}; \code{\link{f2S}}/\code{\link{chisq2S}} with
+#' \code{Ref.df}), with a warning. Penalized terms without an unpenalized
+#' null space (\code{bs = "re"}, shrinkage bases, or \code{select = TRUE})
+#' have RESI \code{NA}. The overall test is not computed for these models.
+#' @param .lm_resi Internal: precomputed fixed-basis RESI tables.
 #' @export
 resi_pe.gam <- function(model.full, data = NULL, anova = TRUE, coefficients = TRUE,
                         unbiased = TRUE, vcovfunc = stats::vcov,
-                        vcov.args = list(), ...) {
+                        vcov.args = list(), resi.vcovfunc = NULL,
+                        resi.vcov.args = NULL, .lm_resi = NULL, ...) {
   if (!requireNamespace("mgcv", quietly = TRUE))
     stop("\nPackage 'mgcv' is required for gam and bam models")
   Vhat <- .gamVcov(model.full, vcovfunc, vcov.args)
@@ -83,8 +85,25 @@ resi_pe.gam <- function(model.full, data = NULL, anova = TRUE, coefficients = TR
     }
   }
 
+  if (is.null(.lm_resi))
+    .lm_resi <- .gamLmResi(model.full, resi.vcovfunc, resi.vcov.args, unbiased,
+                           coefficients, anova && !is.null(output$anova))
+  if (is.character(.lm_resi)) {
+    warning("\nRESI from the summary.gam statistics: no fixed-basis refit (",
+            .lm_resi, ")")
+  } else {
+    est <- c()
+    for (tab in c("coefficients", "anova")) {
+      if (is.null(output[[tab]])) next
+      rn <- rownames(output[[tab]])
+      val <- .lm_resi[[tab]][rn, "RESI"]
+      val[is.na(output[[tab]]$RESI)] <- NA_real_
+      output[[tab]]$RESI <- val
+      est <- c(est, stats::setNames(val, rn))
+    }
+  }
   output$estimates <- est
-  output$naive.var <- TRUE
+  output$naive.var <- identical(vcovfunc, stats::vcov)
   class(output) <- c("resi", "list")
   output
 }
@@ -106,49 +125,6 @@ resi_pe.gam <- function(model.full, data = NULL, anova = TRUE, coefficients = TR
   Vhat
 }
 
-# Reproduce mgcv::testStat's coefficient transformation, including fractional
-# reference degrees of freedom, so the QF inversion uses the reported statistic.
-.gamQfTransform <- function(X, V, rank) {
-  qrx <- qr(X, tol = 0)
-  R <- qr.R(qrx)
-  V <- R %*% V[qrx$pivot, qrx$pivot, drop = FALSE] %*% t(R)
-  V <- (V + t(V)) / 2
-  ed <- eigen(V, symmetric = TRUE)
-  siv <- sign(ed$vectors[1L, ])
-  siv[siv == 0] <- 1
-  ed$vectors <- sweep(ed$vectors, 2L, siv, "*")
-
-  k <- max(0L, floor(rank))
-  nu <- rank - k
-  k1 <- if (nu > 0) k + 1L else k
-  r.est <- sum(ed$values > max(ed$values) * .Machine$double.eps^0.9)
-  if (r.est < k1) {
-    k1 <- k <- r.est
-    nu <- 0
-  }
-  if (k1 < 1L)
-    stop("mgcv smooth-term Wald statistic has zero estimable rank")
-  vec <- ed$vectors[, seq_len(k1), drop = FALSE]
-
-  if (nu > 0 && k > 0L) {
-    if (k > 1L)
-      vec[, seq_len(k - 1L)] <- sweep(vec[, seq_len(k - 1L), drop = FALSE],
-                                      2L, sqrt(ed$values[seq_len(k - 1L)]), "/")
-    b12 <- sqrt(max(0, 0.5 * nu * (1 - nu)))
-    B <- matrix(c(1, b12, b12, nu), 2L, 2L)
-    ev <- diag(ed$values[k:k1]^(-0.5), nrow = k1 - k + 1L)
-    B <- ev %*% B %*% ev
-    eb <- eigen(B, symmetric = TRUE)
-    rB <- eb$vectors %*% diag(sqrt(eb$values)) %*% t(eb$vectors)
-    vec[, k:k1] <- t(rB %*% t(vec[, k:k1, drop = FALSE]))
-  } else {
-    use <- if (k == 0L) 1L else seq_len(k)
-    vec <- sweep(ed$vectors[, use, drop = FALSE], 2L,
-                 sqrt(ed$values[use]), "/")
-  }
-  t(vec) %*% R
-}
-
 .gamParametricTerms <- function(model) {
   pterms <- if (is.list(model$pterms)) model$pterms else list(model$pterms)
   assigns <- if (is.list(model$assign)) model$assign else list(model$assign)
@@ -167,111 +143,126 @@ resi_pe.gam <- function(model.full, data = NULL, anova = TRUE, coefficients = TR
   terms
 }
 
-.gamQfContrast <- function(A, beta, V, n, df) {
-  R_beta <- drop(A %*% beta) / sqrt(n)
-  Sigma_R <- A %*% V %*% t(A)
-  m1 <- sum(diag(Sigma_R))
-  if (abs(m1 - round(m1)) < .Machine$double.eps^0.5)
-    m1 <- round(m1)
-  list(R_beta = R_beta, Stilde = sqrt(sum(R_beta^2)),
-       Sigma_R = (Sigma_R + t(Sigma_R)) / 2, n = n, m1 = m1, df = df)
+# Fixed-basis refit of a gam/bam: an lm (Gaussian identity) or glm (other
+# standard families) on the model-matrix columns, with one matrix term per
+# parametric term and per smooth, so that its coefficients and terms match the
+# gam's. Returns the reason as a character string when unsupported.
+.gamAsLm <- function(model) {
+  fam <- model$family
+  if (!inherits(fam, "family") || inherits(fam, c("extended.family", "general.family")))
+    return(paste("family", fam$family))
+  if (!is.null(model$prior.weights) && any(model$prior.weights != 1))
+    return("prior weights")
+  if (!is.null(model$offset) && any(model$offset != 0))
+    return("offset")
+  X <- stats::predict(model, type = "lpmatrix")
+  blocks <- .gamParametricTerms(model)
+  labels <- names(blocks)
+  for (sm in model$smooth) {
+    blocks[[sm$label]] <- seq.int(sm$first.para, sm$last.para)
+    labels <- c(labels, sm$label)
+  }
+  vars <- paste0(".gamterm", seq_along(blocks))
+  d <- data.frame(.gamy = model$y)
+  for (j in seq_along(blocks)) d[[vars[j]]] <- X[, blocks[[j]], drop = FALSE]
+  int <- "(Intercept)" %in% colnames(X)
+  form <- stats::reformulate(if (length(vars)) vars else "1", ".gamy", intercept = int)
+  gaussian_identity <- fam$family == "gaussian" && fam$link == "identity"
+  fit <- if (gaussian_identity) stats::lm(form, data = d) else
+    stats::glm(form, family = fam, data = d)
+  if (anyNA(stats::coef(fit))) return("rank-deficient fixed-basis refit")
+  if (length(stats::coef(fit)) != ncol(X) ||
+      max(abs(stats::model.matrix(fit) - X)) > 1e-8 * max(1, abs(X)))
+    stop("Could not reproduce the gam design in the fixed-basis refit")
+  list(fit = fit, data = d, coef_names = colnames(X),
+       term_map = stats::setNames(labels, vars))
 }
 
-.gamCi <- function(model, estimates, Vhat, alpha, anova) {
-  n <- length(model$y)
-  df <- if (isTRUE(model$scale.estimated)) model$df.residual else Inf
-  ci_cols <- paste0(sort(c(alpha / 2, 1 - alpha / 2)) * 100, "%")
-  ci_coef <- NULL
-  if (!is.null(estimates$coefficients)) {
-    coef_names <- rownames(estimates$coefficients)
-    ci_coef <- do.call(rbind, lapply(coef_names, function(term) {
-      j <- match(term, names(model$coefficients))
-      if (is.na(j) || !is.finite(Vhat[j, j]) || Vhat[j, j] <= 0)
-        stop("Cannot construct a coefficient CI from a non-positive variance for ", term)
-      signed <- model$coefficients[j] / sqrt(n * Vhat[j, j])
-      contrast <- list(R_beta = signed, Stilde = abs(signed),
-                       Sigma_R = matrix(1), n = n, m1 = 1L, df = df)
-      .resi_ci_normal_signed(contrast, alpha)
-    }))
-    rownames(ci_coef) <- coef_names
-    colnames(ci_coef) <- ci_cols
+# RESI (and, when `ci.method` is not NULL, asymptotic CIs) from the
+# fixed-basis refit, with rows named as in the gam tables.
+.gamLmResi <- function(model, resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                       unbiased = TRUE, coefficients = TRUE, anova = TRUE,
+                       ci.method = NULL, alpha = 0.05, ci.vcov.type = "HC3") {
+  lmx <- .gamAsLm(model)
+  if (is.character(lmx)) return(lmx)
+  spec <- .resi_vcov_spec(sandwich::vcovHC, list(), resi.vcovfunc, resi.vcov.args)
+  r <- if (is.null(ci.method)) {
+    resi_pe(lmx$fit, data = lmx$data, overall = FALSE, coefficients = coefficients,
+            anova = anova, unbiased = unbiased, vcovfunc = spec$vcovfunc,
+            vcov.args = spec$vcov.args)
+  } else {
+    resi_pe_asymptotic(lmx$fit, data = lmx$data, coefficients = coefficients,
+                       anova = anova, alpha = alpha, ci.method = ci.method,
+                       unbiased = unbiased, vcovfunc = spec$vcovfunc,
+                       vcov.args = spec$vcov.args, ci.vcov.type = ci.vcov.type)
   }
-
-  ci_anova <- NULL
-  if (anova && !is.null(estimates$anova)) {
-    tab <- estimates$anova
-    ci_anova <- do.call(rbind, lapply(rownames(tab), function(term) {
-      if (is.na(tab[term, "RESI"])) return(c(LCI = NA_real_, UCI = NA_real_))
-      if (term %in% names(.gamParametricTerms(model))) {
-        idx <- .gamParametricTerms(model)[[term]]
-        V <- Vhat[idx, idx, drop = FALSE]
-        ev <- eigen((V + t(V)) / 2, symmetric = TRUE)
-        keep <- ev$values > max(ev$values) * .Machine$double.eps^0.5
-        if (!any(keep)) stop("No estimable parametric coefficients for term ", term)
-        A <- t(ev$vectors[, keep, drop = FALSE]) /
-          sqrt(ev$values[keep])
-        beta <- model$coefficients[idx]
-      } else {
-        sm_idx <- which(vapply(model$smooth, `[[`, character(1L), "label") == term)
-        if (length(sm_idx) != 1L)
-          stop("Cannot identify the gam smooth term for CI: ", term)
-        sm <- model$smooth[[sm_idx]]
-        idx <- seq.int(sm$first.para, sm$last.para)
-        X <- model$R
-        if (is.null(X)) X <- stats::model.matrix(model)
-        Xt <- X[, idx, drop = FALSE]
-        A <- .gamQfTransform(Xt, Vhat[idx, idx, drop = FALSE],
-                             tab[term, "Df"])
-        beta <- model$coefficients[idx]
-      }
-      .resi_ci_qf(.gamQfContrast(A, beta, Vhat[idx, idx, drop = FALSE],
-                                 n, df), alpha)
-    }))
-    rownames(ci_anova) <- rownames(tab)
-    colnames(ci_anova) <- ci_cols
+  out <- list()
+  if (coefficients) {
+    out$coefficients <- as.data.frame(r$coefficients)
+    rownames(out$coefficients) <- lmx$coef_names
   }
-  list(coefficients = ci_coef, anova = ci_anova)
+  if (anova) {
+    an <- as.data.frame(r$anova)
+    an <- an[rownames(an) %in% names(lmx$term_map), , drop = FALSE]
+    rownames(an) <- lmx$term_map[rownames(an)]
+    out$anova <- an
+  }
+  out
 }
 
-#' @describeIn resi RESI point and quadratic-form interval estimation for
-#'   generalized additive models (\code{mgcv::gam} and \code{mgcv::bam}).
-#'   The default covariance is model-based; use a gam-compatible
-#'   \code{vcovfunc} to request another covariance estimator, for example
-#'   \code{function(object) stats::vcov(object, sandwich = TRUE)}.
-#'   Confidence intervals condition on the fitted smoothing parameters; their
-#'   estimation uncertainty is not included separately.
+.gamNoNullSpace <- function(model) {
+  re_test <- vapply(model$smooth, function(sm) {
+    !isTRUE(sm$fixed) && identical(as.integer(sm$null.space.dim), 0L)
+  }, logical(1L))
+  vapply(model$smooth, `[[`, character(1L), "label")[re_test]
+}
+
+#' @describeIn resi RESI point and asymptotic interval estimation for
+#'   generalized additive models (\code{mgcv::gam} and \code{mgcv::bam}). Tests
+#'   come from \code{mgcv::summary.gam} with \code{vcovfunc} (default
+#'   model-based \code{Vp}). The RESI and its CI come from the fixed-basis refit
+#'   described in \code{\link{resi_pe}}, with the lm/glm covariance roles
+#'   (\code{resi.vcovfunc}, \code{resi.vcov.args}: HC0 by default;
+#'   \code{ci.vcov.type}: HC3 by default) and \code{ci.method} \code{"qf"},
+#'   \code{"normal"} or \code{"cf"} as in \code{\link{resi_pe_asymptotic}}.
 #' @export
 resi.gam <- function(model.full, alpha = 0.05, anova = TRUE, coefficients = TRUE,
                      vcovfunc = stats::vcov, vcov.args = list(),
-                     ci.method = c("qf", "none"), unbiased = TRUE, ...) {
+                     ci.method = c("qf", "normal", "cf", "none"), unbiased = TRUE,
+                     resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                     ci.vcov.type = "HC3", ...) {
   ci.method <- match.arg(ci.method)
-  Vhat <- .gamVcov(model.full, vcovfunc, vcov.args)
+  lm_resi <- .gamLmResi(model.full, resi.vcovfunc, resi.vcov.args, unbiased,
+                        coefficients, anova,
+                        if (ci.method == "none") NULL else ci.method,
+                        alpha, ci.vcov.type)
   estimates <- resi_pe(model.full, anova = anova, coefficients = coefficients,
-                       vcovfunc = function(object, ...) Vhat,
-                       unbiased = unbiased, ...)
+                       vcovfunc = vcovfunc, vcov.args = vcov.args,
+                       unbiased = unbiased, resi.vcovfunc = resi.vcovfunc,
+                       resi.vcov.args = resi.vcov.args, .lm_resi = lm_resi, ...)
   output <- c(list(alpha = alpha), estimates)
-  if (ci.method == "qf") {
-    cis <- .gamCi(model.full, estimates, Vhat, alpha, anova)
-    if (coefficients && !is.null(cis$coefficients)) {
-      tab <- output$coefficients
-      pos <- match("RESI", names(tab))
-      output$coefficients <- cbind(tab[seq_len(pos - 1L)],
-                                   as.data.frame(cis$coefficients),
-                                   tab[pos:ncol(tab)])
-    }
-    if (anova && !is.null(cis$anova)) {
-      tab <- output$anova
+  ci_cols <- paste0(sort(c(alpha / 2, 1 - alpha / 2)) * 100, "%")
+  if (ci.method == "none") {
+    warning("\nci.method = 'none': returning point estimates only")
+  } else if (is.character(lm_resi)) {
+    warning("\nConfidence intervals not available for this gam fit (", lm_resi,
+            "); returning point estimates only")
+  } else {
+    no_null <- .gamNoNullSpace(model.full)
+    add_ci <- function(tab, ci) {
       tab_class <- class(tab)
       tab_heading <- attr(tab, "heading")
+      lim <- as.matrix(ci[rownames(tab), ci_cols, drop = FALSE])
+      lim[rownames(tab) %in% no_null, ] <- NA_real_
       pos <- match("RESI", names(tab))
-      output$anova <- cbind(as.data.frame(tab)[seq_len(pos - 1L)],
-                            as.data.frame(cis$anova),
-                            as.data.frame(tab)[pos:ncol(tab)])
-      class(output$anova) <- tab_class
-      attr(output$anova, "heading") <- tab_heading
+      df <- as.data.frame(tab)
+      out <- cbind(df[seq_len(pos)], as.data.frame(lim), df[-seq_len(pos)])
+      class(out) <- tab_class
+      attr(out, "heading") <- tab_heading
+      out
     }
-  } else {
-    warning("\nci.method = 'none': returning point estimates only")
+    if (coefficients) output$coefficients <- add_ci(output$coefficients, lm_resi$coefficients)
+    if (anova && !is.null(output$anova)) output$anova <- add_ci(output$anova, lm_resi$anova)
   }
   output$ci.method <- ci.method
   output$nboot <- 0

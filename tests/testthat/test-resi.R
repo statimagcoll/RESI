@@ -278,10 +278,10 @@ test_that("resi produces the correct estimates", {
   #   # geeglmRESI = resi_pe(ggmod)
   # }
   expect_equal(unname(suppressWarnings(resi(mod.lme, nboot = 10)$coefficients[,'RESI'])),
-               c(3.664148, 1.749782, -0.547322), tolerance = 1e-06)
+               c(3.831170, 1.817081, -0.595757), tolerance = 1e-06)
   if(requireNamespace("lme4")){
   expect_equal(unname(suppressWarnings(resi(mod.lmerMod, nboot = 10)$coefficients[,'RESI'])),
-               c(8.438235, 1.551086), tolerance = 1e-06)}
+               c(8.934602, 1.642326), tolerance = 1e-06)}
   if(requireNamespace("glmmTMB")){
     expect_equal(unname(suppressWarnings(resi(model_glmmTMB, nboot = 10)$coefficients[,'RESI'])),
                  c( 6.22903, 3.06823), tolerance = 1e-05)
@@ -492,7 +492,7 @@ test_that("tibbles work", {
   #   expect_equal(unname(resi(mod.glmgee.tib, nboot = 10)$coefficients[,'L-RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
   # }
   if(requireNamespace("lme4")){
-  expect_equal(unname(suppressWarnings(resi(mod.lmerMod.tib, nboot = 10))$coefficients[,'RESI']),c(8.438235, 1.551086), tolerance = 1e-06)
+  expect_equal(unname(suppressWarnings(resi(mod.lmerMod.tib, nboot = 10))$coefficients[,'RESI']),c(8.934602, 1.642326), tolerance = 1e-06)
   }
 })}
 

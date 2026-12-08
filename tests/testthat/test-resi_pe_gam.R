@@ -1,4 +1,4 @@
-test_that("resi_pe.gam converts mgcv Wald statistics", {
+test_that("resi_pe.gam: mgcv tests, RESI from the fixed-basis refit", {
   skip_if_not_installed("mgcv")
   ins <- RESI::insurance
   ins$region <- factor(ins$region)
@@ -6,30 +6,32 @@ test_that("resi_pe.gam converts mgcv Wald statistics", {
                  data = ins, method = "REML")
   s <- mgcv::summary.gam(b)
   r <- resi_pe(b)
-  n <- nrow(ins)
+  expect_equal(r$coefficients[, "Pr(>|t|)"], unname(s$p.table[, "Pr(>|t|)"]))
+  # Independent fixed-basis refit: lm on the gam model-matrix columns, HC0.
+  X <- stats::model.matrix(b)
+  sm <- lapply(b$smooth, function(x) X[, x$first.para:x$last.para])
+  l <- lm(log10(charges) ~ smoker + region + sm[[1]] + sm[[2]], data = ins)
+  V0 <- sandwich::vcovHC(l, type = "HC0")
   expect_equal(r$coefficients["smoker", "RESI"],
-               t2S(s$p.table["smoker", "t value"], b$df.residual, n))
+               t2S(coef(l)[["smoker"]] / sqrt(V0["smoker", "smoker"]),
+                   l$df.residual, nrow(ins)))
+  idx <- grep("^sm\\[\\[1\\]\\]", names(coef(l)))
+  w <- drop(crossprod(coef(l)[idx], solve(V0[idx, idx], coef(l)[idx])))
   expect_equal(r$anova["s(age)", "RESI"],
-               f2S(s$s.table["s(age)", "F"], s$s.table["s(age)", "Ref.df"],
-                   b$df.residual, n))
-  expect_equal(r$anova["region", "RESI"],
-               f2S(s$pTerms.table["region", "F"], 3, b$df.residual, n))
+               f2S(w / length(idx), length(idx), l$df.residual, nrow(ins)))
   ri <- resi(b)
-  expect_true(ri$anova["region", "2.5%"] <= ri$anova["region", "RESI"])
-  expect_true(ri$anova["region", "RESI"] <= ri$anova["region", "97.5%"])
+  for (tab in list(ri$coefficients, ri$anova)) {
+    expect_true(all(tab[["2.5%"]] <= tab$RESI & tab$RESI <= tab[["97.5%"]]))
+  }
+  expect_equal(ri$anova$RESI, r$anova$RESI)
+  expect_equal(suppressWarnings(resi(b, resi.vcovfunc = stats::vcov, ci.method = "none"))$anova["s(age)", "RESI"],
+               resi_pe(l, overall = FALSE, vcovfunc = stats::vcov)$anova["sm[[1]]", "RESI"])
 
   bb <- mgcv::gam(I(charges > 15000) ~ smoker + s(age), family = binomial,
                   data = ins)
-  sb <- mgcv::summary.gam(bb)
-  rb <- resi_pe(bb)
-  expect_equal(rb$anova["s(age)", "RESI"],
-               chisq2S(sb$s.table["s(age)", "Chi.sq"],
-                       sb$s.table["s(age)", "Ref.df"], n))
-  expect_true("z value" %in% colnames(rb$coefficients))
   rbi <- resi(bb)
-  expect_true(all(is.finite(
-    unlist(rbi$anova["s(age)", c("2.5%", "97.5%")])
-  )))
+  expect_true("z value" %in% colnames(rbi$coefficients))
+  expect_true(all(is.finite(unlist(rbi$anova["s(age)", c("2.5%", "97.5%")]))))
 })
 
 test_that("resi_pe.gam returns NA for smooths without a null space", {
@@ -38,47 +40,14 @@ test_that("resi_pe.gam returns NA for smooths without a null space", {
   ins$region <- factor(ins$region)
   b <- mgcv::bam(log10(charges) ~ smoker + s(age) + s(region, bs = "re"),
                  data = ins)
-  expect_warning(r <- resi_pe(b), "null space")
+  # The random-effect basis is collinear with the intercept, so the RESI falls
+  # back to the summary.gam statistics and no CIs are computed.
+  w <- character()
+  r <- withCallingHandlers(resi(b), warning = function(cond) {
+    w <<- c(w, conditionMessage(cond)); invokeRestart("muffleWarning")
+  })
+  expect_true(any(grepl("null space", w)))
+  expect_true(any(grepl("rank-deficient", w)))
   expect_true(is.na(r$anova["s(region)", "RESI"]))
   expect_false(is.na(r$anova["s(age)", "RESI"]))
-  expect_warning(ri <- resi(b), "null space")
-  expect_true(is.na(ri$anova["s(region)", "2.5%"]))
-  expect_true(is.finite(ri$anova["s(age)", "97.5%"]))
-})
-
-test_that("gam QF intervals invert the mgcv smooth Wald statistic", {
-  skip_if_not_installed("mgcv")
-  set.seed(1)
-  d <- data.frame(x = rnorm(400), z = runif(400))
-  d$y <- sin(2 * pi * d$z) + 0.4 * d$x + rnorm(400)
-  b <- mgcv::gam(y ~ x + s(z, k = 10), data = d, method = "REML")
-  sm <- b$smooth[[1]]
-  idx <- seq.int(sm$first.para, sm$last.para)
-  A <- RESI:::.gamQfTransform(
-    b$R[, idx, drop = FALSE], b$Vp[idx, idx, drop = FALSE],
-    summary(b)$s.table["s(z)", "Ref.df"]
-  )
-  stat <- sum(drop(A %*% b$coefficients[idx])^2)
-  expect_equal(stat,
-               summary(b)$s.table["s(z)", "F"] *
-                 summary(b)$s.table["s(z)", "Ref.df"],
-               tolerance = 1e-8)
-  contrast <- RESI:::.gamQfContrast(
-    A, b$coefficients[idx], b$Vp[idx, idx, drop = FALSE], nrow(d), Inf
-  )
-  expect_equal(contrast$m1, sum(diag(contrast$Sigma_R)), tolerance = 1e-8)
-  expect_equal(contrast$m1, summary(b)$s.table["s(z)", "Ref.df"],
-               tolerance = 1e-6)
-
-  r <- resi(b)
-  expect_true(all(c("2.5%", "97.5%") %in% names(r$coefficients)))
-  expect_true(all(c("2.5%", "97.5%") %in% names(r$anova)))
-  expect_true(r$anova["s(z)", "2.5%"] <= r$anova["s(z)", "RESI"])
-  expect_true(r$anova["s(z)", "RESI"] <= r$anova["s(z)", "97.5%"])
-  expect_true(r$anova["s(z)", "2.5%"] >= 0)
-
-  robust <- resi(b, vcovfunc = function(object) {
-    stats::vcov(object, sandwich = TRUE)
-  })
-  expect_true(all(is.finite(as.matrix(robust$anova["s(z)", c("2.5%", "97.5%")]))))
 })

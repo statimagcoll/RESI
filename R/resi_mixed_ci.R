@@ -158,8 +158,25 @@
 # equals sigma^4 I off span(Z_s, P), so its inverse root is computed in that
 # small invariant subspace.
 .mixedCiCR2 <- function(fit, cluster = NULL) {
+  .mixedCiRobustVcov(fit, cluster, "CR2")
+}
+
+# Cluster-robust covariance M (sum_s u_s u_s') M from the cluster scores of
+# `type` ("CR0": u_s = U_s = X_s' V_s^{-1} r_s; "CR2": the adjusted scores).
+.mixedCiRobustVcov <- function(fit, cluster = NULL, type = c("CR0", "CR2")) {
   base <- .mixedCiBase(fit, cluster)
   gls <- .mixedCiGls(base, base$theta, base$sigma)
+  M <- solve(gls$info)
+  u <- .mixedCiScores(base, gls, type)
+  out <- M %*% crossprod(u) %*% M
+  dimnames(out) <- list(colnames(base$X), colnames(base$X))
+  out
+}
+
+# g x p matrix of cluster scores used by the robust covariance of `type`.
+.mixedCiScores <- function(base, gls, type = c("CR0", "CR2")) {
+  type <- match.arg(type)
+  if (type == "CR0") return(rowsum(gls$VX * gls$r, base$cluster))
   M <- solve(gls$info)
   Cm <- chol(M)
   s2 <- base$sigma^2
@@ -194,9 +211,7 @@
     Th <- crossprod(Tq, h)
     drop(crossprod(VmhX, (h - Tq %*% Th) / s2^2 + Tq %*% (Gmh %*% Th)))
   }, numeric(ncol(base$X)))
-  out <- M %*% tcrossprod(u) %*% M
-  dimnames(out) <- list(colnames(base$X), colnames(base$X))
-  out
+  t(matrix(u, nrow = ncol(base$X)))
 }
 
 # Directional derivative of R = Sigma^{-1/2} b with respect to Sigma in
@@ -290,6 +305,8 @@
 #' @param cluster Name of the outermost grouping factor.
 #' @param n_level_coef,n_level_anova Optional named grouping-factor names
 #'   whose counts are `n_coef`/`n_anova` (the `n level` columns).
+#' @param ci.vcov.type Cluster scores in the robust influence function
+#'   (`"CR2"`, default, or `"CR0"`); `Vhat` is the linearization point.
 #' @param ref.df Denominator degrees of freedom of the reference
 #'   distributions (t / F instead of normal / chi-square); `Inf` for the
 #'   normal / chi-square references. `NULL` (default) uses g - 1 (g = number
@@ -303,12 +320,16 @@
                            ci.method = c("normal", "qf", "cf"), alpha = 0.05,
                            design = TRUE, cluster = NULL,
                            n_level_coef = NULL, n_level_anova = NULL,
-                           ref.df = NULL) {
+                           ref.df = NULL, ci.vcov.type = c("CR2", "CR0")) {
   ci.method <- match.arg(ci.method, several.ok = TRUE)
+  ci.vcov.type <- match.arg(ci.vcov.type)
   base <- .mixedCiBase(fit, cluster)
   if (is.null(ref.df)) ref.df <- if (robust) nlevels(base$cluster) - 1 else Inf
   gls <- .mixedCiGls(base, base$theta, base$sigma)
   pieces <- .mixedCiClusterPieces(base, gls)
+  # Robust CI variance: the influence function's score and meat terms use the
+  # small-sample-adjusted cluster scores, as HC3 residuals do for lm.
+  if (robust && ci.vcov.type != "CR0") pieces$U_s <- .mixedCiScores(base, gls, ci.vcov.type)
   beta <- base$beta
   Vhat <- as.matrix(Vhat)[names(beta), names(beta)]
   p <- length(beta)
