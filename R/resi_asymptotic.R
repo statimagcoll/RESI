@@ -963,17 +963,29 @@
 #'
 #' @param model.full Fitted \code{lm} or \code{glm} model object.
 #' @param data Data frame of model data.
-#' @param vcovfunc Variance estimator for RESI point estimates. Default:
-#'   \code{sandwich::vcovHC}.
+#' @param vcovfunc Covariance estimator for the reported tests (standard
+#'   errors and test statistics). Default \code{sandwich::vcovHC} (HC3).
+#' @param resi.vcovfunc,resi.vcov.args Covariance estimator for the RESI point
+#'   estimate, and its arguments. Default \code{NULL}: HC0 when
+#'   \code{vcovfunc} is \code{sandwich::vcovHC}, otherwise \code{vcovfunc}.
+#'   The interval is linearized at this estimator. Robust estimators are
+#'   assumed to have sandwich form with the model's usual bread;
+#'   \code{stats::vcov} gives the parametric estimator. See the Covariance
+#'   estimators section of \code{\link{resi}}.
 #' @param coefficients Logical; include coefficient table. Default \code{TRUE}.
 #' @param anova Logical; include anova table. Default \code{TRUE}.
 #' @param alpha Numeric; significance level. Default \code{0.05}.
 #' @param ci.method Character; \code{"qf"} (quadratic-form Imhof, default),
 #'   \code{"normal"} (truncated normal),
 #'   or \code{"cf"} (Cornish-Fisher test inversion).
-#' @param type Character; HC type for the sandwich variance used in CI
-#'   construction (controls tau_i weights in SigmaXw). Default \code{"HC3"}.
-#'   Supported: \code{"HC0"}–\code{"HC5"}, \code{"const"}.
+#' @param ci.vcov.type Character; HC leverage weighting used to estimate the
+#'   variance of the RESI estimate (the CI covariance), independently of the
+#'   point estimator. The per-observation influence contributions of the
+#'   coefficients and of the sandwich meat are leverage-adjusted with these
+#'   weights. The robust lm/glm influence function includes the dependence of
+#'   the meat on the estimated coefficients, which is nonzero when the mean
+#'   model is misspecified. Default \code{"HC3"}. Supported: \code{"HC0"}--\code{"HC5"},
+#'   \code{"const"}. (Formerly \code{type}, still accepted with a warning.)
 #' @param unbiased Logical; use bias-corrected RESI point estimate. Default
 #'   \code{TRUE}.
 #' @param Anova.args List; additional arguments passed to \code{car::Anova}.
@@ -995,13 +1007,20 @@ resi_pe_asymptotic <- function(model.full,
                                 anova        = TRUE,
                                 alpha        = 0.05,
                                 ci.method    = c("qf", "normal", "cf"),
-                                type         = "HC3",
+                                ci.vcov.type = "HC3",
                                 unbiased     = TRUE,
                                 Anova.args   = list(),
                                 vcov.args    = list(),
+                                resi.vcovfunc  = NULL,
+                                resi.vcov.args = NULL,
                                 ...) {
 
   ci.method    <- match.arg(ci.method)
+  dots <- list(...)
+  if (!is.null(dots$type)) {
+    warning("`type` is deprecated; use `ci.vcov.type`")
+    ci.vcov.type <- dots$type
+  }
   model     <- model.full
   n         <- nrow(model.matrix(model))
 
@@ -1010,15 +1029,13 @@ resi_pe_asymptotic <- function(model.full,
       stop("data argument required")
   }
 
-  # ---- vcovfunc with extra args ----
-  if (length(vcov.args) > 0) {
-    vcovfunc2 <- function(x) {
-      args <- c(list(x), vcov.args)
-      do.call(vcovfunc, args)
-    }
-  } else {
-    vcovfunc2 <- vcovfunc
+  # ---- covariances: tests (vcovfunc) and RESI point estimator ----
+  with_args <- function(f, a) {
+    if (length(a) > 0) function(x) do.call(f, c(list(x), a)) else f
   }
+  spec       <- .resi_vcov_spec(vcovfunc, vcov.args, resi.vcovfunc, resi.vcov.args)
+  vcovfunc2  <- with_args(vcovfunc, vcov.args)
+  resivcov2  <- with_args(spec$vcovfunc, spec$vcov.args)
 
   # ---- model-level precomputation (extended framework) ----
   # Treats covariance ingredients as separate estimators. Robust models use
@@ -1026,16 +1043,17 @@ resi_pe_asymptotic <- function(model.full,
   # parametric GLM uses (beta, dispersion, SigmaXA).
   is_glm <- inherits(model, "glm")
   parametric_lm <- inherits(model, "lm") && !inherits(model, "glm") &&
-    identical(vcovfunc, stats::vcov)
-  parametric_glm <- is_glm && identical(vcovfunc, stats::vcov)
-  precomp     <- .resi_precompute_ext(model, type = type,
+    identical(spec$vcovfunc, stats::vcov)
+  parametric_glm <- is_glm && identical(spec$vcovfunc, stats::vcov)
+  precomp     <- .resi_precompute_ext(model, type = ci.vcov.type,
                                       parametric_lm = parametric_lm,
                                       parametric_glm = parametric_glm)
   contrast_fn <- .resi_contrast_ext
 
-  # ---- vcov matrix for point estimates (same as resi_pe) ----
   vcovmat <- tryCatch(vcovfunc2(model), error = function(e)
     stop("vcovfunc failed: ", conditionMessage(e)))
+  vcovmat_resi <- if (spec$same) vcovmat else tryCatch(resivcov2(model),
+    error = function(e) stop("resi.vcovfunc failed: ", conditionMessage(e)))
 
   output <- list()
 
@@ -1064,16 +1082,18 @@ resi_pe_asymptotic <- function(model.full,
     )
     colnames(coef_df)[3:4] <- c(paste(torZ, "value"),
                                   paste0("Pr(>|", torZ, "|)"))
+    stat_resi <- if (spec$same) coef_df[[3]] else
+      lmtest::coeftest(model, vcov. = vcovmat_resi)[, paste(torZ, "value")]
     if (torZ == "z") {
-      coef_df$RESI <- suppressWarnings(z2S(coef_df[[3]], n, unbiased))
+      coef_df$RESI <- suppressWarnings(z2S(stat_resi, n, unbiased))
     } else {
-      coef_df$RESI <- suppressWarnings(t2S(coef_df[[3]], rdf, n, unbiased))
+      coef_df$RESI <- suppressWarnings(t2S(stat_resi, rdf, n, unbiased))
     }
 
     # asymptotic signed CIs
     ci_mat <- do.call(rbind, lapply(coef_names, function(cn) {
       L_mod  <- .get_L_coef(model, cn)
-      contr  <- tryCatch(contrast_fn(precomp, L_mod, vcovmat_n = n * vcovmat),
+      contr  <- tryCatch(contrast_fn(precomp, L_mod, vcovmat_n = n * vcovmat_resi),
                          error = function(e) NULL)
       if (is.null(contr)) return(c(LCI = NA_real_, UCI = NA_real_))
       if (ci.method == "cf") {
@@ -1094,24 +1114,22 @@ resi_pe_asymptotic <- function(model.full,
     is_lm <- inherits(model, "lm") && !inherits(model, "glm")
 
     # point estimates via car::Anova (matches resi_pe behaviour)
+    anova_fit <- function(V) {
+      extra <- if (is_lm) list() else list(test.statistic = "Wald")
+      tab <- tryCatch(
+        suppressMessages(do.call(car::Anova,
+          c(list(mod = model, vcov. = V), extra, Anova.args))),
+        error = function(e) stop("car::Anova failed")
+      )
+      tab[rownames(tab) != "Residuals", , drop = FALSE]
+    }
+    anova_tab  <- anova_fit(vcovmat)
+    resi_tab   <- if (spec$same) anova_tab else anova_fit(vcovmat_resi)
     if (is_lm) {
-      anova_tab <- tryCatch(
-        suppressMessages(do.call(car::Anova,
-          c(list(mod = model, vcov. = vcovmat), Anova.args))),
-        error = function(e) stop("car::Anova failed")
-      )
-      anova_tab <- anova_tab[rownames(anova_tab) != "Residuals", , drop = FALSE]
       rdf        <- model$df.residual
-      anova_tab$RESI <- f2S(anova_tab[, "F"], anova_tab[, "Df"], rdf, n)
+      anova_tab$RESI <- f2S(resi_tab[, "F"], resi_tab[, "Df"], rdf, n)
     } else {
-      anova_tab <- tryCatch(
-        suppressMessages(do.call(car::Anova,
-          c(list(mod = model, test.statistic = "Wald",
-                 vcov. = vcovmat), Anova.args))),
-        error = function(e) stop("car::Anova failed")
-      )
-      anova_tab <- anova_tab[rownames(anova_tab) != "Residuals", , drop = FALSE]
-      anova_tab$RESI <- chisq2S(anova_tab[, "Chisq"], anova_tab[, "Df"], n)
+      anova_tab$RESI <- chisq2S(resi_tab[, "Chisq"], resi_tab[, "Df"], n)
     }
 
     term_names <- rownames(anova_tab)
@@ -1119,13 +1137,13 @@ resi_pe_asymptotic <- function(model.full,
     # CI for each anova term
     ci_mat <- do.call(rbind, lapply(term_names, function(term) {
       L_mod <- tryCatch(
-        .get_L_anova_term(model, term, vcovmat),
+        .get_L_anova_term(model, term, vcovmat_resi),
         error = function(e) NULL
       )
       if (is.null(L_mod) || nrow(L_mod) == 0)
         return(c(LCI = NA_real_, UCI = NA_real_))
 
-      contr <- tryCatch(contrast_fn(precomp, L_mod, vcovmat_n = n * vcovmat),
+      contr <- tryCatch(contrast_fn(precomp, L_mod, vcovmat_n = n * vcovmat_resi),
                         error = function(e) NULL)
       if (is.null(contr)) return(c(LCI = NA_real_, UCI = NA_real_))
 
@@ -1147,7 +1165,7 @@ resi_pe_asymptotic <- function(model.full,
 
   output$alpha     <- alpha
   output$ci.method <- ci.method
-  output$type      <- type
+  output$ci.vcov.type <- ci.vcov.type
   class(output)    <- c("resi", "list")
   output
 }
@@ -1256,6 +1274,16 @@ resi_pe_asymptotic <- function(model.full,
     }
   }
 
+  # d r_i / d eta_i, for the derivative of the meat through beta-hat
+  # (-1 for lm; numerical through the family functions for glm).
+  precomp$dr_deta <- if (is_lm) rep(-1, n) else {
+    r_at_eta <- function(eta_value) {
+      mu_value <- model$family$linkinv(eta_value)
+      prior * (y - mu_value) * model$family$mu.eta(eta_value) /
+        pmax(model$family$variance(mu_value), .Machine$double.eps)
+    }
+    (r_at_eta(eta + eta_step) - r_at_eta(eta - eta_step)) / (2 * eta_step)
+  }
   precomp$SigmaXA     <- SigmaXA
   precomp$SigmaXA_inv <- .resi_safe_inv(SigmaXA)
   precomp$SigmaXB     <- SigmaXB
@@ -1313,13 +1341,17 @@ resi_pe_asymptotic <- function(model.full,
 #'   SigmaXB = HC-weighted meat    (lm: X'diag(tau*e^2)X/n; glm: X'diag(tau*r^2)X/n)
 #'
 #' Per-observation influence function (m1-vector):
-#'   phi_i = phi_direct_i + z_XB_i + z_XA_i
+#'   phi_i = phi_direct_i + z_XB_i + z_XA_i + z_XBbeta_i
 #' where (H = L SigmaXA^{-1}, d = eigenvalues of Sigma_beta_L = H SigmaXB H'):
 #'   phi_direct_i: sqrt(tau_i)*r_i * Sigma_beta_L^{-1/2} H X_i    [direct beta]
 #'   z_XB_i: -V*(W*(tau_i*r_i^2*atilde_i*atilde_i' - D))*VT_beta  [SigmaXB variance]
 #'   z_XA_i:  V*(W*(atilde_i*delta_i' + delta_i*atilde_i' - 2D))*VT_beta [SigmaXA variance]
 #' where atilde_i = V'H(sqrt(w_A_i)*X_i) and delta_i = V'G(sqrt(w_A_i)*X_i),
 #' G = F*SigmaXB*SigmaXA^{-1}.  For lm: w_A_i = 1; for glm: w_A_i = w_i.
+#'   z_XBbeta_i: meat through beta-hat, dSigmaXB = (2/n) sum_l r_l r'_l x_l x_l' (x_l' g_i),
+#'     g_i = SigmaXA^{-1} X_i sqrt(tau_i) r_i, r' = dr/deta (lm: -1). Zero in
+#'     expectation under a correct mean model; first order under misspecification.
+#'     Disable with options(RESI.ci.meat_beta = FALSE).
 #'
 #' Centering: E[tau_i r_i^2 atilde_i atilde_i^T]_eig = D  => const_XB = VT_beta/(2*sqrtd)
 #'            E[atilde_i delta_i^T + delta_i atilde_i^T]_eig = 2D => const_XA = 2*const_XB
@@ -1337,6 +1369,16 @@ resi_pe_asymptotic <- function(model.full,
   SigmaXB     <- precomp_ext$SigmaXB
   parametric_lm <- isTRUE(precomp_ext$parametric_lm)
   parametric_glm <- isTRUE(precomp_ext$parametric_glm)
+
+  # Two covariance roles. The point estimator (vcovfunc, passed as vcovmat_n)
+  # fixes the linearization point: its meat B_est = A (n V) A for a
+  # sandwich-form estimator with bread A = SigmaXA. The CI's HC weights (tau,
+  # from `type`) only enter the per-observation perturbations whose variance
+  # gives Sigma_R. Without vcovmat_n the CI-type meat is used for both.
+  if (!parametric_lm && !parametric_glm && !is.null(vcovmat_n)) {
+    SigmaXA <- precomp_ext$SigmaXA
+    SigmaXB <- .resi_sym(SigmaXA %*% vcovmat_n %*% SigmaXA)
+  }
 
   # H = L_model SigmaXA^{-1}  (m1 x p)
   H <- L_model %*% SigmaXA_inv
@@ -1500,8 +1542,10 @@ resi_pe_asymptotic <- function(model.full,
                 matrix(sc, m1, n, byrow = TRUE)
 
   # (2) SigmaXB: -V*(W*(tau_i*r_i^2*FX_tilde_i FX_tilde_i' - D))*VT_beta  (uses FX_tilde)
-  XB_core  <- sweep(FX_tilde * Q_B_mat, 2, tau * r^2, '*') -
-               matrix(const_XB, m1, n)
+  # Centered at the sample mean of the CI-weighted terms; this equals const_XB
+  # when the estimator and CI HC types coincide.
+  XB_core  <- sweep(FX_tilde * Q_B_mat, 2, tau * r^2, '*')
+  XB_core  <- XB_core - rowMeans(XB_core)
   phi_XB_m <- -V_eig %*% XB_core
 
   # (3) SigmaXA: V*(W*(A_tilde_i delta_i' + delta_i A_tilde_i' - 2D))*VT_beta  (uses A_tilde)
@@ -1510,6 +1554,17 @@ resi_pe_asymptotic <- function(model.full,
 
   if (!is.null(A_beta_if)) phi_XA_m <- phi_XA_m + A_beta_if
   phi_ext <- phi_direct + phi_XB_m + phi_XA_m   # m1 x n
+
+  # (4) SigmaXB through beta-hat: the meat E[x x' r^2] depends on beta via the
+  # residuals, d SigmaXB = (2/n) sum_l r_l r'_l x_l x_l' (x_l' g_i) with
+  # g_i the beta influence. Zero in expectation when E[r | x] = 0 (correct
+  # mean model); first order under misspecification.
+  if (isTRUE(getOption("RESI.ci.meat_beta", TRUE))) {
+    K_mat   <- FX_tilde * Q_B_mat                                   # m1 x n
+    KX      <- (K_mat * matrix(r * precomp_ext$dr_deta, m1, n, byrow = TRUE)) %*% X / n
+    G_beta  <- SigmaXA_inv %*% (t(X) * matrix(sc, ncol(X), n, byrow = TRUE))  # p x n
+    phi_ext <- phi_ext - 2 * V_eig %*% (KX %*% G_beta)
+  }
 
   # Sigma_R_ext = (1/n) * phi_ext %*% t(phi_ext)  (m1 x m1)
   Sigma_R_ext <- .resi_sym(tcrossprod(phi_ext) / n)

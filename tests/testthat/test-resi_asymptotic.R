@@ -446,7 +446,10 @@ test_that("robust logistic glm uses extended beta, bread, and meat variance", {
   bread_term <- beta_L * (empirical_bread + beta_bread) /
     drop(Sigma_beta)^(3 / 2)
   expected_if <- direct + meat_term + bread_term
-
+  # Meat through beta-hat: dr/deta = -w for the canonical logit link.
+  g_beta <- A_inv %*% sweep(t(X), 2, sqrt(precomp$tau) * residual, '*')
+  dSigma_meat_beta <- 2 * drop(crossprod(residual * (-weight) * projection^2, X) %*% g_beta) / n
+  expected_if <- expected_if - beta_L * dSigma_meat_beta / (2 * drop(Sigma_beta)^(3 / 2))
   expect_equal(contrast$phi_tilde, expected_if, tolerance = 1e-6)
   expect_equal(drop(contrast$Sigma_R), mean(expected_if^2), tolerance = 1e-6)
 })
@@ -484,4 +487,51 @@ test_that("Gaussian identity glm extended methods include dispersion correctly",
                                ci.method = "qf")
   expect_true(all(is.finite(as.matrix(public$coefficients[, c("2.5%", "97.5%")]))) )
   expect_true(all(is.finite(as.matrix(public$anova[, c("2.5%", "97.5%")]))) )
+})
+
+test_that("asymptotic CI is linearized at the RESI estimator covariance, not the CI HC type", {
+  mod <- lm(charges ~ age + bmi + smoker + region, data = RESI::insurance)
+  n <- nrow(model.matrix(mod))
+  precomp <- RESI:::.resi_precompute_ext(mod, type = "HC3")
+  L <- RESI:::.get_L_coef(mod, "smoker")
+  for (est in c("HC0", "HC3")) {
+    V <- sandwich::vcovHC(mod, type = est)
+    contrast <- RESI:::.resi_contrast_ext(precomp, L, vcovmat_n = n * V)
+    expect_equal(contrast$R_beta * sqrt(n),
+                 unname(coef(mod)["smoker"] / sqrt(V["smoker", "smoker"])))
+  }
+  default <- RESI:::.resi_contrast_ext(precomp, L)
+  hc3 <- RESI:::.resi_contrast_ext(precomp, L, vcovmat_n = n * sandwich::vcovHC(mod))
+  expect_equal(hc3$Sigma_R, default$Sigma_R)
+})
+
+test_that("meat-through-beta term matches the numerical influence function under misspecification", {
+  set.seed(11)
+  n <- 150
+  d <- data.frame(x = rexp(n), g = rnorm(n))
+  d$y <- d$x^2 + rnorm(n, sd = 0.5 + d$x)
+  d$yb <- rbinom(n, 1, plogis(-1 + d$x^2 - d$x))
+  check <- function(mod, fit_w) {
+    X <- model.matrix(mod)
+    T_w <- function(w) fit_w(X, w)
+    w0 <- rep(1 / n, n); eps <- 1e-7; T0 <- T_w(w0)
+    if_num <- vapply(seq_len(n), function(i) {
+      w <- w0 * (1 - eps); w[i] <- w[i] + eps; (T_w(w) - T0) / eps }, numeric(1))
+    old <- options(RESI.ci.meat_beta = TRUE); on.exit(options(old))
+    pre <- RESI:::.resi_precompute_ext(mod, type = "HC0")
+    ct <- RESI:::.resi_contrast_ext(pre, RESI:::.get_L_coef(mod, "x"),
+                                    vcovmat_n = n * sandwich::vcovHC(mod, type = "HC0"))
+    expect_equal(ct$Sigma_R[1, 1], mean(if_num^2), tolerance = 1e-4)
+  }
+  check(lm(y ~ x + g, data = d), function(X, w) {
+    A <- crossprod(X * w, X); b <- solve(A, crossprod(X * w, d$y)); e <- drop(d$y - X %*% b)
+    V <- solve(A) %*% crossprod(X * (w * e^2), X) %*% solve(A); b[2] / sqrt(V[2, 2])
+  })
+  check(glm(yb ~ x + g, family = binomial, data = d), function(X, w) {
+    b <- rep(0, ncol(X))
+    for (it in 1:100) { mu <- plogis(drop(X %*% b))
+      b <- b + solve(crossprod(X * (w * mu * (1 - mu)), X), crossprod(X, w * (d$yb - mu))) }
+    mu <- plogis(drop(X %*% b)); Ai <- solve(crossprod(X * (w * mu * (1 - mu)), X))
+    V <- Ai %*% crossprod(X * (w * (d$yb - mu)^2), X) %*% Ai; b[2] / sqrt(V[2, 2])
+  })
 })

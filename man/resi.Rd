@@ -43,6 +43,9 @@ resi(model.full, ...)
   long = FALSE,
   clvar = NULL,
   ci.method = c("boot", "qf", "cf", "normal"),
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 
@@ -63,6 +66,9 @@ resi(model.full, ...)
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
   ci.method = "qf",
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 
@@ -84,6 +90,9 @@ resi(model.full, ...)
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
   ci.method = "qf",
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 
@@ -297,7 +306,17 @@ resi(model.full, ...)
   ...
 )
 
-\method{resi}{gam}(model.full, ...)
+\method{resi}{gam}(
+  model.full,
+  alpha = 0.05,
+  anova = TRUE,
+  coefficients = TRUE,
+  vcovfunc = stats::vcov,
+  vcov.args = list(),
+  ci.method = c("qf", "none"),
+  unbiased = TRUE,
+  ...
+)
 }
 \arguments{
 \item{model.full}{\code{lm, glm, nls, survreg, coxph, hurdle, zeroinfl, gee, geeglm} or \code{lme} model object.}
@@ -319,7 +338,7 @@ resi(model.full, ...)
 
 \item{boot.method}{String, which type of bootstrap to use: `nonparam` = non-parametric bootstrap (default); `bayes` = Bayesian bootstrap.}
 
-\item{vcovfunc}{The variance estimator function for constructing the Wald test statistic. By default, \link[sandwich]{vcovHC} (the robust (sandwich) variance estimator).}
+\item{vcovfunc}{Covariance estimator for the reported tests (standard errors, test statistics, p-values). By default, \link[sandwich]{vcovHC} (HC3). See the Covariance estimators section.}
 
 \item{alpha}{Numeric, significance level of the constructed CIs. By default, 0.05.}
 
@@ -343,6 +362,12 @@ resi(model.full, ...)
 One of `"boot"` (bootstrap), `"qf"` (quadratic-form inversion, default for lm and glm),
 `"normal"` (normal approximation), or `"cf"` (Cornish-Fisher inversion).
 See `resi_pe_asymptotic` for details on the asymptotic methods.}
+
+\item{resi.vcovfunc}{Covariance estimator defining the RESI point estimate. By default (`NULL`), the unadjusted version of `vcovfunc`: HC0 for \link[sandwich]{vcovHC}, otherwise `vcovfunc` itself. See the Covariance estimators section.}
+
+\item{resi.vcov.args}{List, additional arguments to be passed to the RESI covariance estimator. By default (`NULL`), derived from `vcov.args` as described for `resi.vcovfunc`; if supplied, it replaces them (e.g. `list(type = "HC3")` reproduces the RESI estimates of earlier package versions).}
+
+\item{ci.vcov.type}{Character, HC leverage weighting used to estimate the variance of the RESI estimate for asymptotic confidence intervals (lm and glm). By default, `"HC3"`. See \code{\link{resi_pe_asymptotic}}.}
 
 \item{ci.design}{Logical; for `lmerMod` and `lme` CIs, include the
 variability of the cluster-level design.}
@@ -446,11 +471,36 @@ joint Wald test of each term's columns (Type II without interactions).
 
 \item \code{resi(glmmTMB)}: RESI point and interval estimation for glmmTMB models - Gaussian only
 
-\item \code{resi(gam)}: RESI point estimates for generalized additive models.
-Confidence intervals are not yet available for \code{gam} and \code{bam}
-fits; use \code{\link{resi_pe}}.
+\item \code{resi(gam)}: RESI point and quadratic-form interval estimation for
+generalized additive models (\code{mgcv::gam} and \code{mgcv::bam}).
+The default covariance is model-based; use a gam-compatible
+\code{vcovfunc} to request another covariance estimator, for example
+\code{function(object) stats::vcov(object, sandwich = TRUE)}.
+Confidence intervals condition on the fitted smoothing parameters; their
+estimation uncertainty is not included separately.
 
 }}
+\section{Covariance estimators}{
+
+The covariance plays three roles, each with its own argument:
+\tabular{lll}{
+  \strong{Role} \tab \strong{Argument} \tab \strong{Default (lm, glm)} \cr
+  Tests: standard errors, test statistics, p-values \tab `vcovfunc`, `vcov.args` \tab \link[sandwich]{vcovHC} (HC3) \cr
+  RESI point estimate \tab `resi.vcovfunc`, `resi.vcov.args` \tab unadjusted `vcovfunc` (HC0) \cr
+  Variance of the RESI estimate (asymptotic CIs) \tab `ci.vcov.type` \tab `"HC3"` \cr
+}
+HC3 is preferred for uncertainty (tests and CIs) because it corrects the
+finite-sample downward bias of the sandwich at high-leverage points. The
+RESI, however, is a parameter defined by the population (unadjusted)
+sandwich; HC3's leverage inflation makes the point estimate biased low, so
+the RESI uses HC0. As a result, the RESI column is not a transformation of
+the reported test statistic when the two covariances differ. With
+`vcovfunc = stats::vcov`, the RESI is model-based as well. Bootstrap CIs
+resample the RESI point estimate. For glm in small samples (about n <= 100)
+with quasi-separation, the HC0 point estimate can be very large and
+unstable; check the fit, or use `resi.vcov.args = list(type = "HC3")`.
+}
+
 \examples{
 ## for timing purposes, a small number of bootstrap replicates is used in the
 ## examples. Run them with a higher or default `nboot` argument for better performance

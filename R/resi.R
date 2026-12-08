@@ -4,7 +4,7 @@
 #' @param model.full \code{lm, glm, nls, survreg, coxph, hurdle, zeroinfl, gee, geeglm} or \code{lme} model object.
 #' @param model.reduced Fitted model object of same type as model.full. By default `NULL`; the same model as the full model but only having intercept.
 #' @param data Data.frame or object coercible to data.frame of model.full data (required for some model types).
-#' @param vcovfunc The variance estimator function for constructing the Wald test statistic. By default, \link[sandwich]{vcovHC} (the robust (sandwich) variance estimator).
+#' @param vcovfunc Covariance estimator for the reported tests (standard errors, test statistics, p-values). By default, \link[sandwich]{vcovHC} (HC3). See the Covariance estimators section.
 #' @param coefficients Logical, whether to produce a coefficients (summary) table with the RESI columns added. By default = `TRUE`.
 #' @param anova Logical, whether to produce an Anova table with the RESI columns added. By default = `TRUE`.
 #' @param overall Logical, whether to produce an overall Wald test comparing full to reduced model with RESI columns added. By default = `TRUE`.
@@ -19,6 +19,9 @@
 #' @param store.boot Logical, whether to store all the bootstrapped estimates. By default, `FALSE`.
 #' @param Anova.args List, additional arguments to be passed to \link[car]{Anova} function.
 #' @param vcov.args List, additional arguments to be passed to vcovfunc.
+#' @param resi.vcovfunc Covariance estimator defining the RESI point estimate. By default (`NULL`), the unadjusted version of `vcovfunc`: HC0 for \link[sandwich]{vcovHC}, otherwise `vcovfunc` itself. See the Covariance estimators section.
+#' @param resi.vcov.args List, additional arguments to be passed to the RESI covariance estimator. By default (`NULL`), derived from `vcov.args` as described for `resi.vcovfunc`; if supplied, it replaces them (e.g. `list(type = "HC3")` reproduces the RESI estimates of earlier package versions).
+#' @param ci.vcov.type Character, HC leverage weighting used to estimate the variance of the RESI estimate for asymptotic confidence intervals (lm and glm). By default, `"HC3"`. See \code{\link{resi_pe_asymptotic}}.
 #' @param unbiased Logical, whether to use the unbiased or alternative T/Z statistic to RESI conversion. By default, `TRUE`. See details.
 #' @param parallel See documentation for \link[boot]{boot}.
 #' @param ncpus See documentation for \link[boot]{boot}.
@@ -33,6 +36,24 @@
 #' @importFrom stats anova as.formula coef complete.cases formula glm hatvalues lm nobs pchisq pf predict quantile rbinom residuals rnorm runif update vcov
 #' @importFrom utils capture.output
 #' @export
+#' @section Covariance estimators:
+#' The covariance plays three roles, each with its own argument:
+#' \tabular{lll}{
+#'   \strong{Role} \tab \strong{Argument} \tab \strong{Default (lm, glm)} \cr
+#'   Tests: standard errors, test statistics, p-values \tab `vcovfunc`, `vcov.args` \tab \link[sandwich]{vcovHC} (HC3) \cr
+#'   RESI point estimate \tab `resi.vcovfunc`, `resi.vcov.args` \tab unadjusted `vcovfunc` (HC0) \cr
+#'   Variance of the RESI estimate (asymptotic CIs) \tab `ci.vcov.type` \tab `"HC3"` \cr
+#' }
+#' HC3 is preferred for uncertainty (tests and CIs) because it corrects the
+#' finite-sample downward bias of the sandwich at high-leverage points. The
+#' RESI, however, is a parameter defined by the population (unadjusted)
+#' sandwich; HC3's leverage inflation makes the point estimate biased low, so
+#' the RESI uses HC0. As a result, the RESI column is not a transformation of
+#' the reported test statistic when the two covariances differ. With
+#' `vcovfunc = stats::vcov`, the RESI is model-based as well. Bootstrap CIs
+#' resample the RESI point estimate. For glm in small samples (about n <= 100)
+#' with quasi-separation, the HC0 point estimate can be very large and
+#' unstable; check the fit, or use `resi.vcov.args = list(type = "HC3")`.
 #' @details The RESI, denoted as S, is applicable across many model types. It is a unitless
 #' index and can be easily be compared across models. The RESI can also be
 #' converted to Cohen's \emph{d} (\code{\link{S2d}}) under  model homoskedasticity.
@@ -163,9 +184,12 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                          ncpus = getOption("boot.ncpus", 1L), long = FALSE,
                          clvar = NULL,
                          ci.method = c("boot", "qf", "cf", "normal"),
+                         resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                         ci.vcov.type = "HC3",
                          ...){
 
   ci.method <- match.arg(ci.method)
+  resi.spec <- .resi_vcov_spec(vcovfunc, vcov.args, resi.vcovfunc, resi.vcov.args)
 
   # check for supported model type
   if(!(any(class(model.full) %in%
@@ -236,7 +260,8 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                              data = data, anova = anova, coefficients = coefficients,
                              overall = overall, vcovfunc = vcovfunc,
                              Anova.args = Anova.args, vcov.args = vcov.args,
-                             unbiased = unbiased, ...))
+                             unbiased = unbiased, resi.vcovfunc = resi.spec$vcovfunc,
+                             resi.vcov.args = resi.spec$vcov.args, ...))
 
   if (long){
     data = unique(data[, clvar])
@@ -253,7 +278,10 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                                    ci.method    = ci.method,
                                    unbiased     = unbiased,
                                    Anova.args   = Anova.args,
-                                   vcov.args    = vcov.args)
+                                   vcov.args    = vcov.args,
+                                   resi.vcovfunc  = resi.spec$vcovfunc,
+                                   resi.vcov.args = resi.spec$vcov.args,
+                                   ci.vcov.type = ci.vcov.type)
     alpha.order <- sort(c(alpha / 2, 1 - alpha / 2))
     ci_cols     <- paste0(alpha.order * 100, "%")
     if (coefficients && !is.null(output$coefficients) && !is.null(asym_out$coefficients)) {
@@ -283,6 +311,9 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
     output$model.full <- model.full
     output$vcovfunc   <- vcovfunc
     output$vcov.args  <- vcov.args
+    output$resi.vcovfunc  <- resi.spec$vcovfunc
+    output$resi.vcov.args <- resi.spec$vcov.args
+    output$ci.vcov.type   <- ci.vcov.type
     output$Anova.args <- Anova.args
     output$unbiased   <- unbiased
     class(output) <- "resi"
@@ -292,8 +323,9 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
   # bootstrapping
   suppressMessages(capture.output(boot_out <- boot::boot(data = data, R = nboot, statistic = resi_stat, parallel = parallel,
                   ncpus = ncpus, mod.full = model.full, mod.reduced = model.reduced,
-                  anova = anova, coefficients = coefficients, overall = overall, vcovfunc = vcovfunc,
-                  Anova.args = Anova.args, vcov.args = vcov.args, unbiased = unbiased,
+                  anova = anova, coefficients = coefficients, overall = overall,
+                  vcovfunc = resi.spec$vcovfunc, vcov.args = resi.spec$vcov.args,
+                  Anova.args = Anova.args, unbiased = unbiased,
                   boot.method = boot.method, clvar = clvar, nest = length(output$estimates), ...), file = nullfile()))
 
   # bootstrapped estimates
@@ -411,7 +443,8 @@ resi.glm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                     vcovfunc = sandwich::vcovHC, alpha = 0.05, store.boot = FALSE,
                     Anova.args = list(), vcov.args = list(), unbiased = TRUE,
                     parallel = c("no", "multicore", "snow"), ncpus = getOption("boot.ncpus", 1L),
-                    ci.method = "qf",
+                    ci.method = "qf", resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                    ci.vcov.type = "HC3",
                     ...){  dots = list(...)
   if ("boot.method" %in% names(dots)){    stop("\nOnly nonparametric bootstrap supported for model type")
   }
@@ -420,7 +453,8 @@ resi.glm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                nboot = nboot, vcovfunc = vcovfunc, store.boot = store.boot,
                Anova.args = Anova.args, vcov.args = vcov.args,
                unbiased = unbiased, alpha = alpha, parallel = parallel,
-               ncpus = ncpus, ci.method = ci.method, ...)
+               ncpus = ncpus, ci.method = ci.method, resi.vcovfunc = resi.vcovfunc,
+               resi.vcov.args = resi.vcov.args, ci.vcov.type = ci.vcov.type, ...)
 
 }
 
@@ -433,7 +467,8 @@ resi.lm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                     vcov.args = list(), unbiased = TRUE,
                     parallel = c("no", "multicore", "snow"),
                     ncpus = getOption("boot.ncpus", 1L),
-                    ci.method = "qf",
+                    ci.method = "qf", resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                    ci.vcov.type = "HC3",
                     ...){  
   boot.method = match.arg(tolower(boot.method), choices = c("nonparam", "bayes"))
 
@@ -442,7 +477,9 @@ resi.lm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                nboot = nboot, vcovfunc = vcovfunc, store.boot = store.boot,
                Anova.args = Anova.args, vcov.args = vcov.args, unbiased = unbiased,
                alpha = alpha, parallel = parallel, ncpus = ncpus,
-               boot.method = boot.method, ci.method = ci.method, ...)
+               boot.method = boot.method, ci.method = ci.method,
+               resi.vcovfunc = resi.vcovfunc, resi.vcov.args = resi.vcov.args,
+               ci.vcov.type = ci.vcov.type, ...)
 
 }
 

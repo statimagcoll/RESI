@@ -12,10 +12,12 @@ resi_pe_asymptotic(
   anova = TRUE,
   alpha = 0.05,
   ci.method = c("qf", "normal", "cf"),
-  type = "HC3",
+  ci.vcov.type = "HC3",
   unbiased = TRUE,
   Anova.args = list(),
   vcov.args = list(),
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
 }
@@ -24,8 +26,8 @@ resi_pe_asymptotic(
 
 \item{data}{Data frame of model data.}
 
-\item{vcovfunc}{Variance estimator for RESI point estimates. Default:
-\code{sandwich::vcovHC}.}
+\item{vcovfunc}{Covariance estimator for the reported tests (standard
+errors and test statistics). Default \code{sandwich::vcovHC} (HC3).}
 
 \item{coefficients}{Logical; include coefficient table. Default \code{TRUE}.}
 
@@ -37,9 +39,14 @@ resi_pe_asymptotic(
 \code{"normal"} (truncated normal),
 or \code{"cf"} (Cornish-Fisher test inversion).}
 
-\item{type}{Character; HC type for the sandwich variance used in CI
-construction (controls tau_i weights in SigmaXw). Default \code{"HC3"}.
-Supported: \code{"HC0"}–\code{"HC5"}, \code{"const"}.}
+\item{ci.vcov.type}{Character; HC leverage weighting used to estimate the
+variance of the RESI estimate (the CI covariance), independently of the
+point estimator. The per-observation influence contributions of the
+coefficients and of the sandwich meat are leverage-adjusted with these
+weights. The robust lm/glm influence function includes the dependence of
+the meat on the estimated coefficients, which is nonzero when the mean
+model is misspecified. Default \code{"HC3"}. Supported: \code{"HC0"}--\code{"HC5"},
+\code{"const"}. (Formerly \code{type}, still accepted with a warning.)}
 
 \item{unbiased}{Logical; use bias-corrected RESI point estimate. Default
 \code{TRUE}.}
@@ -47,6 +54,14 @@ Supported: \code{"HC0"}–\code{"HC5"}, \code{"const"}.}
 \item{Anova.args}{List; additional arguments passed to \code{car::Anova}.}
 
 \item{vcov.args}{List; additional arguments passed to \code{vcovfunc}.}
+
+\item{resi.vcovfunc, resi.vcov.args}{Covariance estimator for the RESI point
+estimate, and its arguments. Default \code{NULL}: HC0 when
+\code{vcovfunc} is \code{sandwich::vcovHC}, otherwise \code{vcovfunc}.
+The interval is linearized at this estimator. Robust estimators are
+assumed to have sandwich form with the model's usual bread;
+\code{stats::vcov} gives the parametric estimator. See the Covariance
+estimators section of \code{\link{resi}}.}
 
 \item{...}{Ignored.}
 }
