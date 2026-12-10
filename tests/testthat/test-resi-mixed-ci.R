@@ -39,6 +39,14 @@ test_that("fast CR2 matches clubSandwich for random slopes and singular fits", {
   expect_equal(unname(.mixedCiCR2(slope, "Subject")),
                unname(as.matrix(clubSandwich::vcovCR(slope, cluster = ss$Subject, type = "CR2"))),
                tolerance = 1e-8)
+
+  # A cluster-level dummy present in one cluster gives that cluster leverage 1,
+  # so I - H_jj is singular; CR2 then uses a generalized inverse root.
+  ss$one <- as.numeric(ss$Subject == levels(ss$Subject)[1])
+  lev1 <- lme4::lmer(Reaction ~ Days + one + (1 | Subject), data = ss)
+  expect_equal(unname(.mixedCiCR2(lev1, "Subject")),
+               unname(as.matrix(clubSandwich::vcovCR(lev1, cluster = ss$Subject, type = "CR2"))),
+               tolerance = 1e-8)
   set.seed(1)
   d <- data.frame(g = factor(rep(1:30, each = 4)), x = rnorm(120))
   d$y <- d$x + rnorm(120)

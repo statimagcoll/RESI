@@ -206,7 +206,10 @@
     TVT <- s2 * (diag(ncol(Tq)) + TU %*% (sv$d^2 * t(TU)))
     TP <- crossprod(Tq, P)
     eg <- eigen(TVT %*% (diag(ncol(Tq)) - tcrossprod(TP)) %*% TVT, symmetric = TRUE)
-    Gmh <- eg$vectors %*% (t(eg$vectors) / sqrt(pmax(eg$values, .Machine$double.eps)))
+    # Generalized inverse root, as clubSandwich: G_s is singular when cluster s
+    # alone determines a coefficient (leverage 1), and those directions get 0.
+    cut <- max(eg$values) * 1e-12
+    Gmh <- eg$vectors %*% (t(eg$vectors) * ifelse(eg$values > cut, 1 / sqrt(pmax(eg$values, cut)), 0))
     h <- vpow(matrix(gls$r[idx]), 0.5)
     Th <- crossprod(Tq, h)
     drop(crossprod(VmhX, (h - Tq %*% Th) / s2^2 + Tq %*% (Gmh %*% Th)))
