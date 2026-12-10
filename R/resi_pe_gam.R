@@ -225,6 +225,10 @@ resi_pe.gam <- function(model.full, data = NULL, anova = TRUE, coefficients = TR
 #'   (\code{resi.vcovfunc}, \code{resi.vcov.args}: HC0 by default;
 #'   \code{ci.vcov.type}: HC3 by default) and \code{ci.method} \code{"qf"},
 #'   \code{"normal"} or \code{"cf"} as in \code{\link{resi_pe_asymptotic}}.
+#'   \code{gam} and \code{bam} fits with the same smooths give the same RESI,
+#'   but \code{bam} parameterizes each smooth's basis differently; the
+#'   \code{"normal"} CI is invariant to this, while multi-df \code{"qf"}
+#'   bounds can differ slightly (by about 0.01 or less in our checks).
 #' @export
 resi.gam <- function(model.full, alpha = 0.05, anova = TRUE, coefficients = TRUE,
                      vcovfunc = stats::vcov, vcov.args = list(),

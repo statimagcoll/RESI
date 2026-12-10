@@ -34,6 +34,23 @@ test_that("resi_pe.gam: mgcv tests, RESI from the fixed-basis refit", {
   expect_true(all(is.finite(unlist(rbi$anova["s(age)", c("2.5%", "97.5%")]))))
 })
 
+test_that("resi.gam: bam and gam give the same RESI", {
+  skip_if_not_installed("mgcv")
+  ins <- RESI::insurance
+  ins$region <- factor(ins$region)
+  ins$smoker <- factor(ins$smoker)
+  f <- log10(charges) ~ smoker + region + s(age) + s(bmi, by = smoker)
+  g <- mgcv::gam(f, data = ins, method = "REML")
+  b <- mgcv::bam(f, data = ins)
+  # bam parameterizes each smooth's span differently; the RESI and the normal
+  # CI are invariant to that, the qf CI only approximately.
+  rg <- resi(g, ci.method = "normal")
+  rb <- resi(b, ci.method = "normal")
+  expect_equal(rb$anova[, c("RESI", "2.5%", "97.5%")],
+               rg$anova[, c("RESI", "2.5%", "97.5%")], tolerance = 1e-8)
+  expect_equal(resi(b)$anova$RESI, resi(g)$anova$RESI, tolerance = 1e-8)
+})
+
 test_that("resi_pe.gam returns NA for smooths without a null space", {
   skip_if_not_installed("mgcv")
   ins <- RESI::insurance
