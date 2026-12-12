@@ -5,6 +5,8 @@
 - `resi()` and `resi_pe()` for `mgcv::gam`/`mgcv::bam` estimate the RESI of each parametric term and smooth from an unpenalized refit of the model matrix, treating the basis as fixed. This is the projection of the population smooth onto the basis, net of the other terms. The lm/glm covariance roles apply, and `qf`/`normal`/`cf` CIs are available. Tests still come from `mgcv::summary.gam`. Extended families, prior weights, offsets, and terms without an unpenalized null space fall back to the `summary.gam` RESI without CIs, with a warning.
 - Mixed models (`lmerMod`, `lme`) use the same covariance roles. Tests use `vcovfunc` (CR3). The RESI estimate uses CR0 cluster-robust covariance. CIs use CR2-adjusted cluster scores (`ci.vcov.type = "CR2"`) with a t(g - 1) reference.
 - Fixed the fast CR2 covariance for clusters that alone determine a coefficient (for example, the only cluster at a level of a cluster-level factor). It now uses a generalized inverse root, matching `clubSandwich`.
+- `plot()` for `resi` and `anova_resi` objects from `geeglm` fits now plots the L-RESI and its CI. Previously it failed because these objects have no `RESI` column.
+- New website articles: "RESI for Common Models: A Quick Guide" (`articles/resi_models`) and "CI Validation: Updates for lm/glm, Mixed Models, and GAMs" (`articles/ci_validation_updates`).
 
 # RESI 1.5.1.9001
 

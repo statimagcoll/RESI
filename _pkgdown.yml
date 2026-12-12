@@ -32,9 +32,14 @@ navbar:
     - github
 
 articles:
+- title: Getting started
+  navbar: Getting started
+  contents:
+  - articles/resi_models
 - title: Simulation validation
   navbar: Simulation validation
   contents:
+  - articles/ci_validation_updates
   - articles/ci_validation
 
 reference:

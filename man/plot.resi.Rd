@@ -40,6 +40,7 @@ unless `automar = FALSE`. Additional graphics parameters will be passed to the m
 plot function, the confidence intervals. Arguments specifically for the y-axis (variable names)
 can be specified using `yaxis.args`. To manually adjust the size of the y-axis labels without
 affecting the x-axis, the user can specify a value for `ycex.axis`.
+For GEE models, the longitudinal RESI (L-RESI) and its CIs are plotted.
 }
 \examples{
 # create a resi object

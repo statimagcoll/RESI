@@ -624,3 +624,14 @@ if (requireNamespace("robustbase", quietly = TRUE)) {
 }
 
 
+
+if (requireNamespace("geepack", quietly = TRUE)) {
+  test_that("plot methods use the L-RESI for GEE objects", {
+    r <- resi(mod.geeglm, nboot = 10, data = data.gee)
+    pdf(NULL)
+    on.exit(dev.off())
+    expect_no_error(plot(r))
+    expect_no_error(plot(summary(r)))
+    expect_no_error(plot(anova(r)))
+  })
+}
