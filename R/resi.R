@@ -55,6 +55,11 @@
 #' resample the RESI point estimate. For glm in small samples (about n <= 100)
 #' with quasi-separation, the HC0 point estimate can be very large and
 #' unstable; check the fit, or use `resi.vcov.args = list(type = "HC3")`.
+#' For mixed models with few clusters (about 15), the CR0 RESI estimate is
+#' biased upward (about +25% in our simulations; under 3% with 100 clusters),
+#' while its CIs keep nominal coverage. If the point estimate matters most, use
+#' `resi.vcovfunc = stats::vcov` (model-based) or `resi.vcov.args = list(type = "CR2")`
+#' (about half the bias, but CIs undercover slightly).
 #' @details The RESI, denoted as S, is applicable across many model types. It is a unitless
 #' index and can be easily be compared across models. The RESI can also be
 #' converted to Cohen's \emph{d} (\code{\link{S2d}}) under  model homoskedasticity.
