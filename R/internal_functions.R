@@ -95,3 +95,32 @@ r_nlshc <- function (nlsout, type = "HC")
   lmout <- lm(yresidhm ~ xhm - 1)
   sandwich::vcovHC(lmout, type)
 }
+
+#' Resolve the covariance used for the RESI point estimator
+#'
+#' `vcovfunc`/`vcov.args` define the reported tests. When `resi.vcovfunc` is
+#' NULL, the RESI uses the unadjusted version of `vcovfunc`: HC0 for
+#' `sandwich::vcovHC` and CR0 for `clubSandwich::vcovCR` (their population
+#' targets have no small-sample inflation), otherwise `vcovfunc` itself. `resi.vcov.args`, when supplied, replaces the
+#' derived arguments.
+#' @return List with `vcovfunc`, `vcov.args` and `same` (whether it equals the
+#'   test covariance).
+#' @noRd
+.resi_vcov_spec = function(vcovfunc, vcov.args = list(), resi.vcovfunc = NULL,
+                           resi.vcov.args = NULL){
+  if (is.null(vcov.args)) vcov.args = list()
+  if (is.null(resi.vcovfunc)){
+    fun = vcovfunc
+    args = if (!is.null(resi.vcov.args)) resi.vcov.args
+           else if (identical(vcovfunc, sandwich::vcovHC))
+             utils::modifyList(vcov.args, list(type = "HC0"))
+           else if (identical(vcovfunc, clubSandwich::vcovCR))
+             utils::modifyList(vcov.args, list(type = "CR0"))
+           else vcov.args
+  } else {
+    fun = resi.vcovfunc
+    args = if (is.null(resi.vcov.args)) list() else resi.vcov.args
+  }
+  list(vcovfunc = fun, vcov.args = args,
+       same = identical(fun, vcovfunc) && identical(args, vcov.args))
+}

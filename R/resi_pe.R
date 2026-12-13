@@ -11,12 +11,14 @@ utils::globalVariables("w_cs")
 #' @param model.full \code{lm, glm, nls, survreg, coxph, hurdle, zeroinfl, gee, geeglm} or \code{lme} model object.
 #' @param model.reduced Fitted model object of same type as model.full. By default `NULL`; the same model as the full model but only having intercept.
 #' @param data Data.frame or object coercible to data.frame of model.full data (required for some model types).
-#' @param vcovfunc The variance estimator function for constructing the Wald test statistic. By default, sandwich::vcovHC (the robust (sandwich) variance estimator).
+#' @param vcovfunc Covariance estimator for the reported tests. By default, sandwich::vcovHC (HC3). The RESI columns use `resi.vcovfunc`; see the Covariance estimators section of \code{\link{resi}}.
 #' @param coefficients Logical, whether to produce a coefficients (summary) table with the RESI columns added. By default = `TRUE`.
 #' @param anova Logical, whether to produce an Anova table with the RESI columns added. By default = `TRUE`.
 #' @param overall Logical, whether to produce an overall Wald test comparing full to reduced model with RESI columns added. By default = `TRUE`.
 #' @param Anova.args List, additional arguments to be passed to Anova function.
 #' @param vcov.args List, additional arguments to be passed to vcovfunc.
+#' @param resi.vcovfunc Covariance estimator for the RESI point estimate. By default (`NULL`), HC0 when `vcovfunc` is sandwich::vcovHC, otherwise `vcovfunc`. See \code{\link{resi}}.
+#' @param resi.vcov.args List, arguments for the RESI covariance estimator; by default (`NULL`) derived from `vcov.args`. See \code{\link{resi}}.
 #' @param unbiased Logical, whether to use the unbiased or alternative T/Z statistic to RESI conversion. By default, `TRUE`. See details.
 #' @param waldtype Numeric, indicates which function to use for overall Wald test. 0 (default) = lmtest::waldtest Chi-square, 1 = lmtest::waldtest F, 2 = aod::wald.test
 #' @param ... Ignored.
@@ -84,12 +86,34 @@ resi_pe = function(...){
 resi_pe.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                            coefficients = TRUE, overall = TRUE, vcovfunc = sandwich::vcovHC,
                            Anova.args = list(), vcov.args = list(), unbiased = TRUE,
-                           waldtype = 0, ...){
+                           waldtype = 0, resi.vcovfunc = NULL, resi.vcov.args = NULL, ...){
 
   # check for supported model type
   if(!(any(class(model.full) %in%
            sapply(as.character(utils::methods(RESI::resi_pe)), function(x) substr(x, 9, nchar(x)))))){
     warning("Model type not implemented in RESI package, attempting default")
+  }
+
+  # Tests use vcovfunc; the RESI columns use the (possibly different) RESI
+  # point-estimator covariance.
+  spec = .resi_vcov_spec(vcovfunc, vcov.args, resi.vcovfunc, resi.vcov.args)
+  if (!spec$same){
+    args = list(model.full = model.full, model.reduced = model.reduced,
+                anova = anova, coefficients = coefficients, overall = overall,
+                Anova.args = Anova.args, unbiased = unbiased, waldtype = waldtype, ...)
+    if (!missing(data)) args$data = data
+    out = suppressWarnings(do.call(resi_pe.default,
+      c(args, list(vcovfunc = vcovfunc, vcov.args = vcov.args,
+                   resi.vcovfunc = vcovfunc, resi.vcov.args = vcov.args))))
+    est = do.call(resi_pe.default,
+      c(args, list(vcovfunc = spec$vcovfunc, vcov.args = spec$vcov.args,
+                   resi.vcovfunc = spec$vcovfunc, resi.vcov.args = spec$vcov.args)))
+    for (tab in c("overall", "coefficients", "anova")){
+      if (!is.null(out[[tab]])) out[[tab]][, "RESI"] = est[[tab]][, "RESI"]
+    }
+    out$estimates = est$estimates
+    out$naive.var = est$naive.var
+    return(out)
   }
 
   dots = list(...)

@@ -208,10 +208,11 @@ test_that("data is needed for certain models", {
 # })
 
 test_that("resi produces the correct estimates", {
-  expect_equal(unname(resi(mod, nboot = 1)$estimates), c(0.35982590, -0.06733537, -0.02670248, -0.03341748, -0.00246893, 0.14980504, 0.15238719,
+  # Regression values from the HC3 point estimator (pre-split default)
+  expect_equal(unname(resi(mod, nboot = 1, resi.vcov.args = list(type = "HC3"))$estimates), c(0.35982590, -0.06733537, -0.02670248, -0.03341748, -0.00246893, 0.14980504, 0.15238719,
                                                          0.05839381, 0.01667149, 0.03610640, -0.01497171, 0.03655364, 0.29533571, 0.14991488,
                                                          0.05159896, 0.01617303), tolerance = 1e-07)
-  expect_equal(unname(resi(mod.lm, nboot = 1)$estimates), c(0.3595407548, -0.0672973369,
+  expect_equal(unname(resi(mod.lm, nboot = 1, resi.vcov.args = list(type = "HC3"))$estimates), c(0.3595407548, -0.0672973369,
                                                             -0.0266873974, -0.0333986021,
                                                             -0.0024675352, 0.1497204142,
                                                             0.1523011075, 0.0583608197,
@@ -219,7 +220,7 @@ test_that("resi produces the correct estimates", {
                                                             -0.0149632506, 0.0364798507,
                                                             0.2951113263, 0.1497981921,
                                                             0.0515491712, 0.0160560332), tolerance = 1e-07)
-  expect_equal(unname(resi(mod.s, nboot = 1, data = data)$estimates[c(1, 6, 11, 24)]),
+  expect_equal(unname(resi(mod.s, nboot = 1, data = data, resi.vcov.args = list(type = "HC3"))$estimates[c(1, 6, 11, 24)]),
                c(0.35634034, 0.06143486, 0.00748577, 0.05339006), tolerance = 1e-07)
   if(requireNamespace("survival")){
   expect_equal(unname(resi(mod.surv, nboot = 1, data = data.surv)$estimates),
@@ -277,10 +278,10 @@ test_that("resi produces the correct estimates", {
   #   # geeglmRESI = resi_pe(ggmod)
   # }
   expect_equal(unname(suppressWarnings(resi(mod.lme, nboot = 10)$coefficients[,'RESI'])),
-               c(3.664148, 1.749782, -0.547322), tolerance = 1e-06)
+               c(3.831170, 1.817081, -0.595757), tolerance = 1e-06)
   if(requireNamespace("lme4")){
   expect_equal(unname(suppressWarnings(resi(mod.lmerMod, nboot = 10)$coefficients[,'RESI'])),
-               c(8.438235, 1.551086), tolerance = 1e-06)}
+               c(8.934602, 1.642326), tolerance = 1e-06)}
   if(requireNamespace("glmmTMB")){
     expect_equal(unname(suppressWarnings(resi(model_glmmTMB, nboot = 10)$coefficients[,'RESI'])),
                  c( 6.22903, 3.06823), tolerance = 1e-05)
@@ -430,7 +431,23 @@ test_that("Specifying a reduced model only changes overall output", {
 })
 
 test_that("specifying additional vcov args works",{
-  expect_false(any(resi(mod, nboot = 1, vcov.args = list(type = "HC0"))$coefficients[,'RESI'] == resi(mod, nboot = 1)$coefficients[,'RESI']))
+  # vcov.args changes the tests; resi.vcov.args changes the RESI
+  expect_false(any(resi(mod, nboot = 1, vcov.args = list(type = "HC0"))$coefficients[,'Std. Error'] == resi(mod, nboot = 1)$coefficients[,'Std. Error']))
+  expect_false(any(resi(mod, nboot = 1, resi.vcov.args = list(type = "HC3"))$coefficients[,'RESI'] == resi(mod, nboot = 1)$coefficients[,'RESI']))
+})
+
+test_that("tests use vcovfunc and the RESI uses the unadjusted (HC0) covariance by default", {
+  hc <- function(type) function(x) sandwich::vcovHC(x, type = type)
+  for (m in list(mod.lm, mod.log)) {
+    r <- resi(m, data = data, nboot = 1)
+    p3 <- resi_pe(m, data = data, vcovfunc = hc("HC3"))
+    p0 <- resi_pe(m, data = data, vcovfunc = hc("HC0"))
+    expect_equal(r$coefficients[, "Std. Error"], p3$coefficients[, "Std. Error"])
+    expect_equal(r$anova[, 3], p3$anova[, 3])
+    expect_equal(r$coefficients$RESI, p0$coefficients$RESI)
+    expect_equal(r$anova$RESI, p0$anova$RESI)
+    expect_equal(r$estimates, p0$estimates)
+  }
 })
 
 test_that("specifying additional Anova args works",{
@@ -445,10 +462,10 @@ test_that("vcovfunc = vcov changes naive.var to TRUE",{
 
 if(requireNamespace("tibble")){
 test_that("tibbles work", {
-  expect_equal(unname(resi(mod.glm.tib, nboot = 1)$estimates), c(0.35982590, -0.06733537, -0.02670248, -0.03341748, -0.00246893, 0.14980504, 0.15238719,
+  expect_equal(unname(resi(mod.glm.tib, nboot = 1, resi.vcov.args = list(type = "HC3"))$estimates), c(0.35982590, -0.06733537, -0.02670248, -0.03341748, -0.00246893, 0.14980504, 0.15238719,
                                                                  0.05839381, 0.01667149, 0.03610640, -0.01497171, 0.03655364, 0.29533571, 0.14991488,
                                                                  0.05159896, 0.01617303), tolerance = 1e-07)
-  expect_equal(unname(resi(mod.lm.tib, nboot = 1)$estimates), c(0.3595407548, -0.0672973369,
+  expect_equal(unname(resi(mod.lm.tib, nboot = 1, resi.vcov.args = list(type = "HC3"))$estimates), c(0.3595407548, -0.0672973369,
                                                                 -0.0266873974, -0.0333986021,
                                                                 -0.0024675352, 0.1497204142,
                                                                 0.1523011075, 0.0583608197,
@@ -475,7 +492,7 @@ test_that("tibbles work", {
   #   expect_equal(unname(resi(mod.glmgee.tib, nboot = 10)$coefficients[,'L-RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
   # }
   if(requireNamespace("lme4")){
-  expect_equal(unname(suppressWarnings(resi(mod.lmerMod.tib, nboot = 10))$coefficients[,'RESI']),c(8.438235, 1.551086), tolerance = 1e-06)
+  expect_equal(unname(suppressWarnings(resi(mod.lmerMod.tib, nboot = 10))$coefficients[,'RESI']),c(8.934602, 1.642326), tolerance = 1e-06)
   }
 })}
 
@@ -509,7 +526,7 @@ test_that("wald.test and waldtest still consistent",{
 
 # issue from github
 test_that("overall = FALSE doesn't produce an error", {
-  expect_equal(unname(resi(mod.lm, nboot = 1, overall = F, coefficients = F)$estimates),
+  expect_equal(unname(resi(mod.lm, nboot = 1, overall = F, coefficients = F, resi.vcov.args = list(type = "HC3"))$estimates),
                c(0.03647985, 0.29511133, 0.14979819, 0.05154917, 0.01605603), tolerance = 1e-05)
 })
 

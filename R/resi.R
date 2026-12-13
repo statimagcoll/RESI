@@ -4,7 +4,7 @@
 #' @param model.full \code{lm, glm, nls, survreg, coxph, hurdle, zeroinfl, gee, geeglm} or \code{lme} model object.
 #' @param model.reduced Fitted model object of same type as model.full. By default `NULL`; the same model as the full model but only having intercept.
 #' @param data Data.frame or object coercible to data.frame of model.full data (required for some model types).
-#' @param vcovfunc The variance estimator function for constructing the Wald test statistic. By default, \link[sandwich]{vcovHC} (the robust (sandwich) variance estimator).
+#' @param vcovfunc Covariance estimator for the reported tests (standard errors, test statistics, p-values). By default, \link[sandwich]{vcovHC} (HC3). See the Covariance estimators section.
 #' @param coefficients Logical, whether to produce a coefficients (summary) table with the RESI columns added. By default = `TRUE`.
 #' @param anova Logical, whether to produce an Anova table with the RESI columns added. By default = `TRUE`.
 #' @param overall Logical, whether to produce an overall Wald test comparing full to reduced model with RESI columns added. By default = `TRUE`.
@@ -19,6 +19,9 @@
 #' @param store.boot Logical, whether to store all the bootstrapped estimates. By default, `FALSE`.
 #' @param Anova.args List, additional arguments to be passed to \link[car]{Anova} function.
 #' @param vcov.args List, additional arguments to be passed to vcovfunc.
+#' @param resi.vcovfunc Covariance estimator defining the RESI point estimate. By default (`NULL`), the unadjusted version of `vcovfunc`: HC0 for \link[sandwich]{vcovHC}, CR0 for \link[clubSandwich]{vcovCR}, otherwise `vcovfunc` itself. See the Covariance estimators section.
+#' @param resi.vcov.args List, additional arguments to be passed to the RESI covariance estimator. By default (`NULL`), derived from `vcov.args` as described for `resi.vcovfunc`; if supplied, it replaces them (e.g. `list(type = "HC3")` reproduces the RESI estimates of earlier package versions).
+#' @param ci.vcov.type Character, small-sample adjustment of the residuals (lm, glm: HC type, default `"HC3"`, see \code{\link{resi_pe_asymptotic}}) or cluster scores (`lmerMod`, `lme`: `"CR2"` (default) or `"CR0"`) used to estimate the variance of the RESI estimate for asymptotic confidence intervals.
 #' @param unbiased Logical, whether to use the unbiased or alternative T/Z statistic to RESI conversion. By default, `TRUE`. See details.
 #' @param parallel See documentation for \link[boot]{boot}.
 #' @param ncpus See documentation for \link[boot]{boot}.
@@ -33,6 +36,30 @@
 #' @importFrom stats anova as.formula coef complete.cases formula glm hatvalues lm nobs pchisq pf predict quantile rbinom residuals rnorm runif update vcov
 #' @importFrom utils capture.output
 #' @export
+#' @section Covariance estimators:
+#' The covariance plays three roles, each with its own argument:
+#' \tabular{lll}{
+#'   \strong{Role} \tab \strong{Argument} \tab \strong{Default: lm, glm; lmerMod, lme} \cr
+#'   Tests: standard errors, test statistics, p-values \tab `vcovfunc`, `vcov.args` \tab HC3; CR3 (\link[clubSandwich]{vcovCR}) \cr
+#'   RESI point estimate \tab `resi.vcovfunc`, `resi.vcov.args` \tab unadjusted `vcovfunc`: HC0; CR0 \cr
+#'   Variance of the RESI estimate (asymptotic CIs) \tab `ci.vcov.type` \tab `"HC3"`; `"CR2"` \cr
+#' }
+#' HC3 (CR2/CR3 for clustered fits) is preferred for uncertainty (tests and
+#' CIs) because it corrects the finite-sample downward bias of the sandwich at
+#' high-leverage points or clusters. The RESI, however, is a parameter defined
+#' by the population (unadjusted) sandwich; the small-sample inflation makes
+#' the point estimate biased low, so the RESI uses HC0 (CR0). The CI is
+#' centered at this estimate. As a result, the RESI column is not a transformation of
+#' the reported test statistic when the two covariances differ. With
+#' `vcovfunc = stats::vcov`, the RESI is model-based as well. Bootstrap CIs
+#' resample the RESI point estimate. For glm in small samples (about n <= 100)
+#' with quasi-separation, the HC0 point estimate can be very large and
+#' unstable; check the fit, or use `resi.vcov.args = list(type = "HC3")`.
+#' For mixed models with few clusters (about 15), the CR0 RESI estimate is
+#' biased upward (about +25% in our simulations; under 3% with 100 clusters),
+#' while its CIs keep nominal coverage. If the point estimate matters most, use
+#' `resi.vcovfunc = stats::vcov` (model-based) or `resi.vcov.args = list(type = "CR2")`
+#' (about half the bias, but CIs undercover slightly).
 #' @details The RESI, denoted as S, is applicable across many model types. It is a unitless
 #' index and can be easily be compared across models. The RESI can also be
 #' converted to Cohen's \emph{d} (\code{\link{S2d}}) under  model homoskedasticity.
@@ -163,9 +190,12 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                          ncpus = getOption("boot.ncpus", 1L), long = FALSE,
                          clvar = NULL,
                          ci.method = c("boot", "qf", "cf", "normal"),
+                         resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                         ci.vcov.type = "HC3",
                          ...){
 
   ci.method <- match.arg(ci.method)
+  resi.spec <- .resi_vcov_spec(vcovfunc, vcov.args, resi.vcovfunc, resi.vcov.args)
 
   # check for supported model type
   if(!(any(class(model.full) %in%
@@ -236,7 +266,8 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                              data = data, anova = anova, coefficients = coefficients,
                              overall = overall, vcovfunc = vcovfunc,
                              Anova.args = Anova.args, vcov.args = vcov.args,
-                             unbiased = unbiased, ...))
+                             unbiased = unbiased, resi.vcovfunc = resi.spec$vcovfunc,
+                             resi.vcov.args = resi.spec$vcov.args, ...))
 
   if (long){
     data = unique(data[, clvar])
@@ -253,7 +284,10 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
                                    ci.method    = ci.method,
                                    unbiased     = unbiased,
                                    Anova.args   = Anova.args,
-                                   vcov.args    = vcov.args)
+                                   vcov.args    = vcov.args,
+                                   resi.vcovfunc  = resi.spec$vcovfunc,
+                                   resi.vcov.args = resi.spec$vcov.args,
+                                   ci.vcov.type = ci.vcov.type)
     alpha.order <- sort(c(alpha / 2, 1 - alpha / 2))
     ci_cols     <- paste0(alpha.order * 100, "%")
     if (coefficients && !is.null(output$coefficients) && !is.null(asym_out$coefficients)) {
@@ -283,6 +317,9 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
     output$model.full <- model.full
     output$vcovfunc   <- vcovfunc
     output$vcov.args  <- vcov.args
+    output$resi.vcovfunc  <- resi.spec$vcovfunc
+    output$resi.vcov.args <- resi.spec$vcov.args
+    output$ci.vcov.type   <- ci.vcov.type
     output$Anova.args <- Anova.args
     output$unbiased   <- unbiased
     class(output) <- "resi"
@@ -292,8 +329,9 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
   # bootstrapping
   suppressMessages(capture.output(boot_out <- boot::boot(data = data, R = nboot, statistic = resi_stat, parallel = parallel,
                   ncpus = ncpus, mod.full = model.full, mod.reduced = model.reduced,
-                  anova = anova, coefficients = coefficients, overall = overall, vcovfunc = vcovfunc,
-                  Anova.args = Anova.args, vcov.args = vcov.args, unbiased = unbiased,
+                  anova = anova, coefficients = coefficients, overall = overall,
+                  vcovfunc = resi.spec$vcovfunc, vcov.args = resi.spec$vcov.args,
+                  Anova.args = Anova.args, unbiased = unbiased,
                   boot.method = boot.method, clvar = clvar, nest = length(output$estimates), ...), file = nullfile()))
 
   # bootstrapped estimates
@@ -411,7 +449,8 @@ resi.glm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                     vcovfunc = sandwich::vcovHC, alpha = 0.05, store.boot = FALSE,
                     Anova.args = list(), vcov.args = list(), unbiased = TRUE,
                     parallel = c("no", "multicore", "snow"), ncpus = getOption("boot.ncpus", 1L),
-                    ci.method = "qf",
+                    ci.method = "qf", resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                    ci.vcov.type = "HC3",
                     ...){  dots = list(...)
   if ("boot.method" %in% names(dots)){    stop("\nOnly nonparametric bootstrap supported for model type")
   }
@@ -420,7 +459,8 @@ resi.glm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                nboot = nboot, vcovfunc = vcovfunc, store.boot = store.boot,
                Anova.args = Anova.args, vcov.args = vcov.args,
                unbiased = unbiased, alpha = alpha, parallel = parallel,
-               ncpus = ncpus, ci.method = ci.method, ...)
+               ncpus = ncpus, ci.method = ci.method, resi.vcovfunc = resi.vcovfunc,
+               resi.vcov.args = resi.vcov.args, ci.vcov.type = ci.vcov.type, ...)
 
 }
 
@@ -433,7 +473,8 @@ resi.lm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                     vcov.args = list(), unbiased = TRUE,
                     parallel = c("no", "multicore", "snow"),
                     ncpus = getOption("boot.ncpus", 1L),
-                    ci.method = "qf",
+                    ci.method = "qf", resi.vcovfunc = NULL, resi.vcov.args = NULL,
+                    ci.vcov.type = "HC3",
                     ...){  
   boot.method = match.arg(tolower(boot.method), choices = c("nonparam", "bayes"))
 
@@ -442,7 +483,9 @@ resi.lm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                nboot = nboot, vcovfunc = vcovfunc, store.boot = store.boot,
                Anova.args = Anova.args, vcov.args = vcov.args, unbiased = unbiased,
                alpha = alpha, parallel = parallel, ncpus = ncpus,
-               boot.method = boot.method, ci.method = ci.method, ...)
+               boot.method = boot.method, ci.method = ci.method,
+               resi.vcovfunc = resi.vcovfunc, resi.vcov.args = resi.vcov.args,
+               ci.vcov.type = ci.vcov.type, ...)
 
 }
 
@@ -748,7 +791,7 @@ resi.gee = function(model.full, data, nboot = 1000, alpha = 0.05,
 resi.lme = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
                      vcovfunc = clubSandwich::vcovCR, vcov.args = list(),
                      ci.method = c("normal", "qf", "cf", "none"),
-                     ci.design = TRUE, ...){
+                     ci.design = TRUE, ci.vcov.type = c("CR2", "CR0"), ...){
   ci.method <- match.arg(ci.method)
   why <- .mixedCiLmeUnsupported(model.full)
   if (ci.method != "none" && !is.null(why)) {
@@ -762,17 +805,18 @@ resi.lme = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
     return(output)
   }
   .resiMixedWithCi(model.full, "lme", alpha, anova, vcovfunc, vcov.args,
-                   ci.method, ci.design, ...)
+                   ci.method, ci.design, match.arg(ci.vcov.type), ...)
 }
 
 #' @describeIn resi RESI point and asymptotic interval estimation for lmerMod
 #'   models whose random effects are nested in an outermost cluster. CIs use
 #'   cluster-level influence functions (`ci.method` one of `"normal"`, `"qf"`,
 #'   `"cf"`; coefficients get the signed normal CI for `"qf"`). Use
-#'   `vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR` (e.g.
-#'   `vcov.args = list(type = "CR2")`) for cluster-robust intervals;
-#'   cluster-robust intervals use t / F references with g - 1 denominator
-#'   degrees of freedom (g = number of clusters).
+#'   `vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR`
+#'   (default) for cluster-robust intervals. Cluster-robust RESI estimates use
+#'   CR0 and their CIs use CR2-adjusted cluster scores (`ci.vcov.type`) with
+#'   t / F references with g - 1 denominator degrees of freedom (g = number of
+#'   clusters); see the Covariance estimators section.
 #'   `ci.design = TRUE` (default) treats the cluster covariate profiles as
 #'   sampled; `FALSE` gives intervals conditional on the observed design.
 #'   `ci.method = "none"` returns point estimates only. ANOVA CIs are for the
@@ -783,25 +827,30 @@ resi.lme = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
 resi.lmerMod = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
                          vcovfunc = clubSandwich::vcovCR, vcov.args = list(),
                          ci.method = c("normal", "qf", "cf", "none"),
-                         ci.design = TRUE, ...){
+                         ci.design = TRUE, ci.vcov.type = c("CR2", "CR0"), ...){
   ci.method <- match.arg(ci.method)
   .resiMixedWithCi(model.full, "lmerMod", alpha, anova, vcovfunc, vcov.args,
-                   ci.method, ci.design, ...)
+                   ci.method, ci.design, match.arg(ci.vcov.type), ...)
 }
 
 .resiMixedWithCi <- function(model.full, engine, alpha, anova, vcovfunc, vcov.args,
-                             ci.method, ci.design, ...) {
+                             ci.method, ci.design, ci.vcov.type = "CR2",
+                             resi.vcovfunc = NULL, resi.vcov.args = NULL, ...) {
   dots <- list(...)
-  robust <- !identical(vcovfunc, stats::vcov)
-  pe_vcovfunc <- vcovfunc
+  # vcovfunc: tests; spec: RESI point estimate (CI linearization point);
+  # ci.vcov.type: cluster scores in the CI variance.
+  spec <- .resi_vcov_spec(vcovfunc, vcov.args, resi.vcovfunc, resi.vcov.args)
+  robust <- !identical(spec$vcovfunc, stats::vcov)
   if (ci.method != "none" && robust) {
     design <- .resiMixedModelDesign(model.full, engine)
-    Vhat <- .resiMixedVcov(model.full, vcovfunc, vcov.args,
+    Vhat <- .resiMixedVcov(model.full, spec$vcovfunc, spec$vcov.args,
                            .resiMixedCluster(dots$cluster, design, model.full, engine))(model.full)
-    pe_vcovfunc <- function(object, ...) Vhat
+    resi.vcovfunc <- function(object, ...) Vhat
+    resi.vcov.args <- list()
   }
   output = list(alpha = alpha, nboot = 0)
-  output = c(output, resi_pe(model.full, vcovfunc = pe_vcovfunc, vcov.args = vcov.args, anova = anova, ...)) # RESI point estimates
+  output = c(output, resi_pe(model.full, vcovfunc = vcovfunc, vcov.args = vcov.args, anova = anova,
+                             resi.vcovfunc = resi.vcovfunc, resi.vcov.args = resi.vcov.args, ...)) # RESI point estimates
   output$boot.method = "nonparam"
   if (ci.method != "none") {
     if (!robust) Vhat <- as.matrix(stats::vcov(model.full))
@@ -811,7 +860,7 @@ resi.lmerMod = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
                           n_coef = setNames(output$coefficients$n, rownames(output$coefficients)),
                           n_anova = if (anova) setNames(output$anova$n, rownames(output$anova)),
                           ci.method = ci.method, alpha = alpha, design = ci.design,
-                          cluster = ci_cluster,
+                          cluster = ci_cluster, ci.vcov.type = ci.vcov.type,
                           n_level_coef = setNames(output$coefficients$`n level`, rownames(output$coefficients)),
                           n_level_anova = if (anova) setNames(output$anova$`n level`, rownames(output$anova)))[[ci.method]]
     ci_cols <- paste0(sort(c(alpha / 2, 1 - alpha / 2)) * 100, "%")
