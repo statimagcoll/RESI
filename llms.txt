@@ -152,7 +152,23 @@ Functions used for evaluating new RESI estimators and CI methods.
 
 # Articles
 
+### Getting started
+
+- [RESI for Common Models: A Quick
+  Guide](https://statimagcoll.github.io/RESI/articles/resi_models.md):
+
+  Copy-and-paste code to estimate robust effect sizes (RESI) and
+  confidence intervals for lm, glm, linear mixed models, GAMs, and GEEs,
+  with instructions an AI assistant can follow to report them.
+
 ### Simulation validation
+
+- [Confidence Interval Updates: Simulation
+  Results](https://statimagcoll.github.io/RESI/articles/ci_validation_updates.md):
+
+  Simulation evaluation of the updated robust RESI confidence intervals
+  for lm/glm models, the new intervals for linear mixed models
+  (lmer/lme), and generalized additive models (mgcv gam/bam).
 
 - [Asymptotic CI Validation: Simulation
   Results](https://statimagcoll.github.io/RESI/articles/ci_validation.md):

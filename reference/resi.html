@@ -18,7 +18,11 @@
       <ul class="navbar-nav me-auto"><li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/resi_models.html">RESI for Common Models: A Quick Guide</a></li>
+    <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Simulation validation</h6></li>
+    <li><a class="dropdown-item" href="../articles/ci_validation_updates.html">Confidence Interval Updates: Simulation Results</a></li>
     <li><a class="dropdown-item" href="../articles/ci_validation.html">Asymptotic CI Validation: Simulation Results</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
@@ -275,6 +279,7 @@
 <span>  unbiased <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  parallel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"no"</span>, <span class="st">"multicore"</span>, <span class="st">"snow"</span><span class="op">)</span>,</span>
 <span>  ncpus <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"boot.ncpus"</span>, <span class="fl">1L</span><span class="op">)</span>,</span>
+<span>  cs <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -292,6 +297,7 @@
 <span>  unbiased <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  parallel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"no"</span>, <span class="st">"multicore"</span>, <span class="st">"snow"</span><span class="op">)</span>,</span>
 <span>  ncpus <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"boot.ncpus"</span>, <span class="fl">1L</span><span class="op">)</span>,</span>
+<span>  cs <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -305,6 +311,7 @@
 <span>  unbiased <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  parallel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"no"</span>, <span class="st">"multicore"</span>, <span class="st">"snow"</span><span class="op">)</span>,</span>
 <span>  ncpus <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"boot.ncpus"</span>, <span class="fl">1L</span><span class="op">)</span>,</span>
+<span>  cs <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -316,7 +323,7 @@
 <span>  anova <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  vcovfunc <span class="op">=</span> <span class="fu">clubSandwich</span><span class="fu">::</span><span class="va"><a href="http://jepusto.github.io/clubSandwich/reference/vcovCR.html" class="external-link">vcovCR</a></span>,</span>
 <span>  vcov.args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  ci.method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"normal"</span>, <span class="st">"qf"</span>, <span class="st">"cf"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
+<span>  ci.method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"qf"</span>, <span class="st">"normal"</span>, <span class="st">"cf"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  ci.design <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  ci.vcov.type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"CR2"</span>, <span class="st">"CR0"</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
@@ -330,7 +337,7 @@
 <span>  anova <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  vcovfunc <span class="op">=</span> <span class="fu">clubSandwich</span><span class="fu">::</span><span class="va"><a href="http://jepusto.github.io/clubSandwich/reference/vcovCR.html" class="external-link">vcovCR</a></span>,</span>
 <span>  vcov.args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  ci.method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"normal"</span>, <span class="st">"qf"</span>, <span class="st">"cf"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
+<span>  ci.method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"qf"</span>, <span class="st">"normal"</span>, <span class="st">"cf"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  ci.design <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  ci.vcov.type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"CR2"</span>, <span class="st">"CR0"</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
@@ -464,6 +471,10 @@ See `resi_pe_asymptotic` for details on the asymptotic methods.</p></dd>
 <dd><p>Character, small-sample adjustment of the residuals (lm, glm: HC type, default `"HC3"`, see <code><a href="resi_pe_asymptotic.html">resi_pe_asymptotic</a></code>) or cluster scores (`lmerMod`, `lme`: `"CR2"` (default) or `"CR0"`) used to estimate the variance of the RESI estimate for asymptotic confidence intervals.</p></dd>
 
 
+<dt id="arg-cs">cs<a class="anchor" aria-label="anchor" href="#arg-cs"></a></dt>
+<dd><p>Logical; for GEE models (`geeglm`, `glmgee`, `gee`), also report the cross-sectional RESI (`CS-RESI`) and its bootstrap CI (`CS` columns). By default, `FALSE`. See the Clustered data section.</p></dd>
+
+
 <dt id="arg-ci-design">ci.design<a class="anchor" aria-label="anchor" href="#arg-ci-design"></a></dt>
 <dd><p>Logical; for `lmerMod` and `lme` CIs, include the
 variability of the cluster-level design.</p></dd>
@@ -497,10 +508,6 @@ the F or Chi-square statistic. The RESI based on the Chi-Square and F statistics
 is always greater than or equal to 0. The type of statistic
 used is listed with the output. See <code><a href="f2S.html">f2S</a></code>, <code><a href="chisq2S.html">chisq2S</a></code>,
 <code><a href="t2S.html">t2S</a></code>, and <code><a href="z2S.html">z2S</a></code> for more details on the formulas.</p>
-<p>For GEE (<a href="https://rdrr.io/pkg/geepack/man/geeglm.html" class="external-link">geeglm</a>, <a href="https://rdrr.io/pkg/glmtoolbox/man/glmgee.html" class="external-link">glmgee</a>) models, a longitudinal RESI (L-RESI) and a cross-sectional,
-per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
-specified clustering into account, while the cross-sectional RESI is designed to
-estimate the effect size if a random observation for each participant were collected cross-sectionally.</p>
 <p>For most <code>lm</code> and <code>nls</code> model types, there is a Bayesian bootstrap
 option available as an alternative to the default, standard non-parametric
 bootstrap. The interpretation of a Bayesian bootstrapped interval is similar to
@@ -536,7 +543,7 @@ have independent homoscedastic within-group errors (no `weights` or
 covariances; other fits return point estimates only, with a warning.</p></li>
 <li><p><code>resi(lmerMod)</code>: RESI point and asymptotic interval estimation for lmerMod
 models whose random effects are nested in an outermost cluster. CIs use
-cluster-level influence functions (`ci.method` one of `"normal"`, `"qf"`,
+cluster-level influence functions (`ci.method` one of `"qf"` (default), `"normal"`,
 `"cf"`; coefficients get the signed normal CI for `"qf"`). Use
 `vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR`
 (default) for cluster-robust intervals. Cluster-robust RESI estimates use
@@ -581,6 +588,25 @@ biased upward (about +25<!-- % in our simulations; under 3% with 100 clusters), 
 while its CIs keep nominal coverage. If the point estimate matters most, use
 `resi.vcovfunc = stats::vcov` (model-based) or `resi.vcov.args = list(type = "CR2")`
 (about half the bias, but CIs undercover slightly).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="clustered-data">Clustered data<a class="anchor" aria-label="anchor" href="#clustered-data"></a></h2>
+
+
+<p>For clustered data, the RESI is scaled by the number of independent units.
+For GEE models (<a href="https://rdrr.io/pkg/geepack/man/geeglm.html" class="external-link">geeglm</a>, <a href="https://rdrr.io/pkg/glmtoolbox/man/glmgee.html" class="external-link">glmgee</a>, <code><a href="https://rdrr.io/pkg/gee/man/gee.html" class="external-link">gee::gee</a></code>), the
+`RESI` column is scaled by the number of clusters (the `id` variable). It is the
+effect size per cluster and equals the mixed-model RESI at `level = 1` when
+the clusters are the same. For mixed models (`lmerMod`, `lme`), each term is
+scaled by a term-specific count: terms that are constant within the outermost
+cluster use the number of clusters, and other terms use the number of units at
+`level`.</p>
+<p>Earlier versions reported a longitudinal (L-RESI) and a cross-sectional
+(CS-RESI) effect size for GEE and mixed models. These were replaced by this
+level-based scaling. The `RESI` column for GEE is the former L-RESI. The
+CS-RESI targets a different quantity: the effect size in a hypothetical study
+with one random measurement per cluster. It is not a choice of `level`. It is
+available for GEE models with `cs = TRUE`.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

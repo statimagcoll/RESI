@@ -174,6 +174,7 @@ resi_pe(
   coefficients = TRUE,
   overall = TRUE,
   unbiased = TRUE,
+  cs = FALSE,
   ...
 )
 
@@ -186,11 +187,12 @@ resi_pe(
   coefficients = TRUE,
   overall = TRUE,
   unbiased = TRUE,
+  cs = FALSE,
   ...
 )
 
 # S3 method for class 'gee'
-resi_pe(model.full, data, unbiased = TRUE, ...)
+resi_pe(model.full, data, unbiased = TRUE, cs = FALSE, ...)
 
 # S3 method for class 'glmmTMB'
 resi_pe(
@@ -330,6 +332,11 @@ resi_pe(
   (\`NULL\`) derived from \`vcov.args\`. See
   [`resi`](https://statimagcoll.github.io/RESI/reference/resi.md).
 
+- cs:
+
+  Logical; for GEE models, also estimate the cross-sectional RESI
+  (\`CS-RESI\`). By default, \`FALSE\`.
+
 - object:
 
   emmGrid object
@@ -430,11 +437,10 @@ listed with the output. See
 [`z2S`](https://statimagcoll.github.io/RESI/reference/z2S.md) for more
 details on the formulas.
 
-For GEE (`geeglm`) models, a longitudinal RESI (L-RESI) and a
-cross-sectional, per-measurement RESI (CS-RESI) is estimated. The
-longitudinal RESI takes the specified clustering into account, while the
-cross-sectional RESI is estimated using a model where each measurement
-is its own cluster.
+For GEE models (`geeglm`, `glmgee`, `gee`), the RESI is scaled by the
+number of clusters. The cross-sectional RESI (CS-RESI) is added with
+\`cs = TRUE\`. See the Clustered data section of
+[`resi`](https://statimagcoll.github.io/RESI/reference/resi.md).
 
 For `gam` and `bam` models, the tests (standard errors, statistics,
 p-values) are those of

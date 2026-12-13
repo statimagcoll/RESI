@@ -18,7 +18,11 @@
       <ul class="navbar-nav me-auto"><li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/resi_models.html">RESI for Common Models: A Quick Guide</a></li>
+    <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Simulation validation</h6></li>
+    <li><a class="dropdown-item" href="../articles/ci_validation_updates.html">Confidence Interval Updates: Simulation Results</a></li>
     <li><a class="dropdown-item" href="../articles/ci_validation.html">Asymptotic CI Validation: Simulation Results</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
@@ -44,7 +48,14 @@
 <li>
 <code><a href="../reference/resi.html">resi()</a></code> and <code><a href="../reference/resi_pe.html">resi_pe()</a></code> for <code><a href="https://rdrr.io/pkg/mgcv/man/gam.html" class="external-link">mgcv::gam</a></code>/<code><a href="https://rdrr.io/pkg/mgcv/man/bam.html" class="external-link">mgcv::bam</a></code> estimate the RESI of each parametric term and smooth from an unpenalized refit of the model matrix, treating the basis as fixed. This is the projection of the population smooth onto the basis, net of the other terms. The lm/glm covariance roles apply, and <code>qf</code>/<code>normal</code>/<code>cf</code> CIs are available. Tests still come from <code><a href="https://rdrr.io/pkg/mgcv/man/summary.gam.html" class="external-link">mgcv::summary.gam</a></code>. Extended families, prior weights, offsets, and terms without an unpenalized null space fall back to the <code>summary.gam</code> RESI without CIs, with a warning.</li>
 <li>Mixed models (<code>lmerMod</code>, <code>lme</code>) use the same covariance roles. Tests use <code>vcovfunc</code> (CR3). The RESI estimate uses CR0 cluster-robust covariance. CIs use CR2-adjusted cluster scores (<code>ci.vcov.type = "CR2"</code>) with a t(g - 1) reference.</li>
+<li>The default <code>ci.method</code> for <code>lmerMod</code>/<code>lme</code> is now <code>"qf"</code>, matching <code>lm</code>/<code>glm</code>/<code>gam</code>. In simulations it gave better ANOVA coverage than <code>"normal"</code>. Coefficient CIs are unchanged because <code>"qf"</code> uses the signed normal interval for single coefficients.</li>
 <li>Fixed the fast CR2 covariance for clusters that alone determine a coefficient (for example, the only cluster at a level of a cluster-level factor). It now uses a generalized inverse root, matching <code>clubSandwich</code>.</li>
+<li>
+<strong>Breaking:</strong> GEE models (<code>geeglm</code>, <code>glmgee</code>, <code>gee</code>) report a single <code>RESI</code> column, the former <code>L-RESI</code>, scaled by the number of clusters. Its bootstrap CIs use the standard <code>2.5%</code>/<code>97.5%</code> columns, so <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>, <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, and <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> work as for other models. This matches the mixed-model RESI at <code>level = 1</code>. The L-/CS-RESI distinction was replaced by level-based scaling (see “Clustered data” in <code><a href="../reference/resi.html">?resi</a></code>). The cross-sectional RESI is opt-in with <code>cs = TRUE</code> (<code>CS-RESI</code> and <code>CS</code> CI columns).</li>
+<li>
+<code><a href="../reference/resi.html">resi()</a></code> for <code>glmgee</code> works when called inside a function. It previously rebuilt its call from unevaluated arguments, so objects outside the global environment were not found. The glmgee tests are re-enabled.</li>
+<li>Bootstrap CIs recomputed at a different <code>alpha</code> now select the matching RESI estimates for coefficient, ANOVA, omnibus, and plotting methods, including opt-in CS-RESI columns and GEE fits without an overall test.</li>
+<li>New website articles: “RESI for Common Models: A Quick Guide” (<code>articles/resi_models</code>) and “CI Validation: Updates for lm/glm, Mixed Models, and GAMs” (<code>articles/ci_validation_updates</code>).</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.5.1.9001" id="resi-1519001">RESI 1.5.1.9001<a class="anchor" aria-label="anchor" href="#resi-1519001"></a></h2>

@@ -3,8 +3,8 @@
 Evaluates the g, m -\> Inf limit (Lyu & Welsh, 2022) of the per-unit
 covariance of the fixed effects and the corresponding RESI at the fitted
 parameters. Between-school columns: n_g Var(beta_b) -\> tau2_school
-C^-1, C = g^-1 sum_s x_s x_s'. Within-school columns: the school
-intercept acts as a fixed effect, so I_w / N = N^-1 sum_s (A_s - b_s
+C^(-1), C = g^(-1) sum_s x_s x_s'. Within-school columns: the school
+intercept acts as a fixed effect, so I_w / N = N^(-1) sum_s (A_s - b_s
 b_s' / c_s). The between and within blocks are asymptotically
 independent.
 

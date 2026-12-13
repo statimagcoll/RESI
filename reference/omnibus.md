@@ -48,6 +48,10 @@ omnibus(resi_obj, alpha = 0.05)
 #> 
 #> Analysis of effect sizes based on RESI:
 #> Confidence level =  0.05 
+#> Wald test
+#> 
+#> Model 1: charges ~ 1
+#> Model 2: charges ~ bmi + sex
 #>   Res.Df Df      F Pr(>F)   RESI   2.5%  97.5%
 #> 1   1337                                      
 #> 2   1335  2 24.338      0 0.1875 0.1457 0.2369

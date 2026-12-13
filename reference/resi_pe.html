@@ -24,7 +24,11 @@ for models with existing Anova methods. This function is the building block for 
       <ul class="navbar-nav me-auto"><li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Getting started</h6></li>
+    <li><a class="dropdown-item" href="../articles/resi_models.html">RESI for Common Models: A Quick Guide</a></li>
+    <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Simulation validation</h6></li>
+    <li><a class="dropdown-item" href="../articles/ci_validation_updates.html">Confidence Interval Updates: Simulation Results</a></li>
     <li><a class="dropdown-item" href="../articles/ci_validation.html">Asymptotic CI Validation: Simulation Results</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
@@ -215,6 +219,7 @@ for models with existing Anova methods. This function is the building block for 
 <span>  coefficients <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  overall <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  unbiased <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  cs <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -227,11 +232,12 @@ for models with existing Anova methods. This function is the building block for 
 <span>  coefficients <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  overall <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  unbiased <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  cs <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'gee'</span></span>
-<span><span class="fu">resi_pe</span><span class="op">(</span><span class="va">model.full</span>, <span class="va">data</span>, unbiased <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu">resi_pe</span><span class="op">(</span><span class="va">model.full</span>, <span class="va">data</span>, unbiased <span class="op">=</span> <span class="cn">TRUE</span>, cs <span class="op">=</span> <span class="cn">FALSE</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'glmmTMB'</span></span>
 <span><span class="fu">resi_pe</span><span class="op">(</span></span>
@@ -356,6 +362,10 @@ for models with existing Anova methods. This function is the building block for 
 <dd><p>List, arguments for the RESI covariance estimator; by default (`NULL`) derived from `vcov.args`. See <code><a href="resi.html">resi</a></code>.</p></dd>
 
 
+<dt id="arg-cs">cs<a class="anchor" aria-label="anchor" href="#arg-cs"></a></dt>
+<dd><p>Logical; for GEE models, also estimate the cross-sectional RESI (`CS-RESI`). By default, `FALSE`.</p></dd>
+
+
 <dt id="arg-object">object<a class="anchor" aria-label="anchor" href="#arg-object"></a></dt>
 <dd><p>emmGrid object</p></dd>
 
@@ -444,10 +454,9 @@ the F or Chi-square statistic. The RESI based on the Chi-Square and F statistics
 is always greater than or equal to 0. The type of statistic
 used is listed with the output. See <code><a href="f2S.html">f2S</a></code>, <code><a href="chisq2S.html">chisq2S</a></code>,
 <code><a href="t2S.html">t2S</a></code>, and <code><a href="z2S.html">z2S</a></code> for more details on the formulas.</p>
-<p>For GEE (<code>geeglm</code>) models, a longitudinal RESI (L-RESI) and a cross-sectional,
-per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
-specified clustering into account, while the cross-sectional RESI is estimated
-using a model where each measurement is its own cluster.</p>
+<p>For GEE models (<code>geeglm</code>, <code>glmgee</code>, <code>gee</code>), the RESI is scaled
+by the number of clusters. The cross-sectional RESI (CS-RESI) is added with
+`cs = TRUE`. See the Clustered data section of <code><a href="resi.html">resi</a></code>.</p>
 <p>For <code>gam</code> and <code>bam</code> models, the tests (standard errors,
 statistics, p-values) are those of <code><a href="https://rdrr.io/pkg/mgcv/man/summary.gam.html" class="external-link">mgcv::summary.gam</a></code> with the
 covariance from <code>vcovfunc</code> (default: model-based <code>Vp</code>; e.g.
