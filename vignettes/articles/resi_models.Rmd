@@ -1,0 +1,213 @@
+---
+title: "RESI for Common Models: A Quick Guide"
+description: >
+  Copy-and-paste code to estimate robust effect sizes (RESI) and confidence
+  intervals for lm, glm, linear mixed models, GAMs, and GEEs, with
+  instructions an AI assistant can follow to report them.
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    theme: flatly
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE, fig.width = 7, fig.height = 4)
+```
+
+The robust effect size index (RESI) is a unitless effect size for any model parameter or test ([Vandekar, Tao, and Blume, 2020](https://doi.org/10.1007/s11336-020-09698-2); [Jones et al., 2025](https://doi.org/10.18637/jss.v112.i03)). `resi()` adds RESI estimates and confidence intervals (CIs) to the coefficient and ANOVA tables of a fitted model.
+
+- **Robust RESI (default, recommended).** It is consistent even when the variance model is wrong (for example, under heteroskedasticity or misspecified correlation).
+- **Parametric RESI.** It assumes the model's variance is correct. Add `resi.vcovfunc = stats::vcov`.
+
+Each section below is self-contained and can be copied as is. The code uses the recommended settings for each model type. Tables are printed with `knitr::kable()`, and figures are drawn with the package's `plot()` methods. The [CI validation article](ci_validation_updates.html) shows simulation results for these settings.
+
+# Linear model (`lm`)
+
+## Computing robust/parametric RESI
+
+```{r lm-fit}
+library(RESI)
+fit <- lm(charges ~ age + bmi + sex + smoker + region, data = insurance)
+rob <- resi(fit)                                  # robust (default)
+param <- resi(fit, resi.vcovfunc = stats::vcov)     # parametric
+```
+
+## Coefficient and Anova table and figure results
+
+```{r lm-tables}
+knitr::kable(summary(rob)$coefficients, digits = 3)
+knitr::kable(anova(rob), digits = 3)
+```
+
+```{r lm-plots}
+plot(rob)
+plot(anova(rob))
+```
+
+# Logistic regression (`glm`)
+
+## Computing robust/parametric RESI
+
+```{r glm-fit}
+library(RESI)
+fit <- glm(I(charges > 15000) ~ age + bmi + sex + smoker + region,
+           family = binomial, data = insurance)
+rob <- resi(fit)                                  # robust (default)
+param <- resi(fit, resi.vcovfunc = stats::vcov)     # parametric
+```
+
+## Coefficient and Anova table and figure results
+
+```{r glm-tables}
+knitr::kable(summary(rob)$coefficients, digits = 3)
+knitr::kable(anova(rob), digits = 3)
+```
+
+```{r glm-plots}
+plot(rob)
+plot(anova(rob))
+```
+
+# Linear mixed model (`lmer` or `lme`)
+
+For mixed models, each RESI is scaled by a term-specific sample size. A term that is constant within a cluster (for example, a subject-level covariate) uses the number of clusters. Other terms use the number of units at `level`; `level = 1` gives the effect size per subject. Robust CIs use cluster-robust (CR2) standard errors with a $t$ reference on $g - 1$ degrees of freedom, where $g$ is the number of clusters. The default `ci.method = "qf"` gave the best ANOVA coverage in simulations.
+
+## Computing robust/parametric RESI
+
+```{r lmer-fit}
+library(RESI)
+library(lme4)
+fit <- lmer(Reaction ~ Days + (Days | Subject), data = sleepstudy)
+rob <- resi(fit, level = 1)                                 # robust (default)
+param <- resi(fit, level = 1, resi.vcovfunc = stats::vcov) # parametric
+```
+
+The same code works for `nlme::lme`:
+
+```{r lme-fit}
+library(nlme)
+fit_lme <- lme(Reaction ~ Days, random = ~ Days | Subject, data = sleepstudy)
+rob_lme <- resi(fit_lme, level = 1)
+```
+
+## Coefficient and Anova table and figure results
+
+```{r lmer-tables}
+knitr::kable(summary(rob)$coefficients, digits = 3)
+knitr::kable(anova(rob), digits = 3)
+```
+
+```{r lmer-plots}
+plot(rob)
+plot(anova(rob))
+```
+
+# Generalized additive model (`gam` or `bam`)
+
+For `mgcv` fits, `resi()` treats the fitted spline basis as fixed and uses the `lm`/`glm` methods above. The ANOVA table gives one RESI for each smooth term.
+
+## Computing robust/parametric RESI
+
+```{r gam-fit}
+library(RESI)
+library(mgcv)
+fit <- gam(charges ~ s(age) + s(bmi) + sex + smoker + region,
+           data = insurance, method = "REML")
+rob <- resi(fit)                                  # robust (default)
+param <- resi(fit, resi.vcovfunc = stats::vcov)     # parametric
+```
+
+The same code works for `bam`:
+
+```{r bam-fit}
+fit_bam <- bam(charges ~ s(age) + s(bmi) + sex + smoker + region, data = insurance)
+rob_bam <- resi(fit_bam)
+```
+
+## Coefficient and Anova table and figure results
+
+```{r gam-tables}
+knitr::kable(summary(rob)$coefficients, digits = 3)
+knitr::kable(anova(rob), digits = 3)
+```
+
+```{r gam-plots}
+plot(rob)
+plot(anova(rob))
+```
+
+# Generalized estimating equations (`geeglm`)
+
+A GEE is already robust, so there is no parametric version. The RESI is scaled by the number of clusters (here, subjects), so it equals the mixed-model RESI with `level = 1`. CIs use a bootstrap that resamples clusters (`nboot`). Add `cs = TRUE` to also report the cross-sectional RESI (CS-RESI): the effect size for a study with one measurement per subject.
+
+## Computing robust RESI
+
+```{r gee-fit}
+library(RESI)
+library(geepack)
+data(sleepstudy, package = "lme4")
+fit <- geeglm(Reaction ~ Days, id = Subject, data = sleepstudy, corstr = "exchangeable")
+rob <- resi(fit, data = sleepstudy, nboot = 1000)
+```
+
+## Coefficient and Anova table and figure results
+
+```{r gee-tables}
+knitr::kable(summary(rob)$coefficients, digits = 3)
+knitr::kable(anova(rob), digits = 3)
+```
+
+```{r gee-plots}
+plot(rob)
+plot(anova(rob))
+```
+
+# Instructions for AI assistants
+
+Copy the text below, together with this page, into an AI assistant to get code and reporting for your own model.
+
+```text
+You are helping a user report robust effect sizes (RESI) with the R package RESI.
+Use the code on this page. Follow these rules:
+
+1. Identify the model class and use the matching section:
+   lm, glm, lmerMod (lme4::lmer) or lme (nlme::lme), gam or bam (mgcv), geeglm (geepack).
+   For other classes (nls, survreg, coxph, hurdle, zeroinfl, glmmTMB), call resi(fit, data = d)
+   and use bootstrap CIs (nboot = 1000).
+2. Use the robust RESI (the default) unless the user asks for the parametric version.
+   Parametric: add resi.vcovfunc = stats::vcov (not available for GEE).
+   Mixed models: always set level (usually level = 1, the subject/cluster level).
+   GEE: pass data = and nboot = 1000.
+3. Report tables with knitr::kable(summary(x)$coefficients, digits = 3) and
+   knitr::kable(anova(x), digits = 3), and figures with plot(x) and plot(anova(x)).
+   Do not edit or reformat the numbers by hand.
+4. In text, report each effect as: RESI = 0.59, 95% CI [0.52, 0.66].
+   Use the ANOVA table for multi-level factors and smooth terms, and the
+   coefficient table for single coefficients (its RESI is signed).
+   Common benchmarks: |RESI| of about 0.1 small, 0.25 medium, 0.4 large
+   (Cohen's d of 0.2, 0.5, 0.8).
+5. Methods sentence (adapt to the model):
+   "Effect sizes were estimated with the robust effect size index (RESI;
+   Vandekar et al., 2020) using the RESI R package (Jones et al., 2025).
+   RESI estimates used a heteroskedasticity-consistent (HC0) sandwich covariance,
+   and 95% confidence intervals used HC3 standard errors with a quadratic-form inversion."
+   For mixed models: "...cluster-robust (CR0) covariance for the estimate and CR2 standard
+   errors with a t reference distribution on g - 1 degrees of freedom for the CIs,
+   where g is the number of clusters."
+   For GAMs: "...treating the fitted spline basis as fixed."
+   For GEE: "...longitudinal RESI with nonparametric cluster bootstrap CIs."
+6. Flag these caveats to the user when they apply:
+   - glm with n below about 100 or (quasi-)separation: estimates can be unstable.
+   - Mixed models with fewer than about 30 clusters: the robust estimate is biased
+     upward (about +10% to +25% with 15 clusters), but CIs keep nominal coverage.
+     Use resi.vcovfunc = stats::vcov if the point estimate matters most.
+   - Smooth terms: the RESI depends on the basis dimension k.
+```
+
+# Session info
+
+```{r session}
+sessionInfo()
+```

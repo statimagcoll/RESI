@@ -4,7 +4,11 @@
 - Robust `lm`/`glm` CIs include the derivative of the sandwich meat through the coefficient estimates. Disable it with `options(RESI.ci.meat_beta = FALSE)`.
 - `resi()` and `resi_pe()` for `mgcv::gam`/`mgcv::bam` estimate the RESI of each parametric term and smooth from an unpenalized refit of the model matrix, treating the basis as fixed. This is the projection of the population smooth onto the basis, net of the other terms. The lm/glm covariance roles apply, and `qf`/`normal`/`cf` CIs are available. Tests still come from `mgcv::summary.gam`. Extended families, prior weights, offsets, and terms without an unpenalized null space fall back to the `summary.gam` RESI without CIs, with a warning.
 - Mixed models (`lmerMod`, `lme`) use the same covariance roles. Tests use `vcovfunc` (CR3). The RESI estimate uses CR0 cluster-robust covariance. CIs use CR2-adjusted cluster scores (`ci.vcov.type = "CR2"`) with a t(g - 1) reference.
+- The default `ci.method` for `lmerMod`/`lme` is now `"qf"`, matching `lm`/`glm`/`gam`. In simulations it gave better ANOVA coverage than `"normal"`. Coefficient CIs are unchanged because `"qf"` uses the signed normal interval for single coefficients.
 - Fixed the fast CR2 covariance for clusters that alone determine a coefficient (for example, the only cluster at a level of a cluster-level factor). It now uses a generalized inverse root, matching `clubSandwich`.
+- **Breaking:** GEE models (`geeglm`, `glmgee`, `gee`) report a single `RESI` column, the former `L-RESI`, scaled by the number of clusters. Its bootstrap CIs use the standard `2.5%`/`97.5%` columns, so `print()`, `plot()`, `summary()`, and `anova()` work as for other models. This matches the mixed-model RESI at `level = 1`. The L-/CS-RESI distinction was replaced by level-based scaling (see "Clustered data" in `?resi`). The cross-sectional RESI is opt-in with `cs = TRUE` (`CS-RESI` and `CS` CI columns).
+- `resi()` for `glmgee` works when called inside a function. It previously rebuilt its call from unevaluated arguments, so objects outside the global environment were not found. The glmgee tests are re-enabled.
+- New website articles: "RESI for Common Models: A Quick Guide" (`articles/resi_models`) and "CI Validation: Updates for lm/glm, Mixed Models, and GAMs" (`articles/ci_validation_updates`).
 
 # RESI 1.5.1.9001
 

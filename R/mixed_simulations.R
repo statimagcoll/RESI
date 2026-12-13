@@ -100,9 +100,9 @@ lyuSchoolStats <- function(X, school_id, child_id, G_child, sigma2,
 #'
 #' Evaluates the g, m -> Inf limit (Lyu & Welsh, 2022) of the per-unit
 #' covariance of the fixed effects and the corresponding RESI at the fitted
-#' parameters. Between-school columns: n_g Var(beta_b) -> tau2_school C^{-1},
-#' C = g^{-1} sum_s x_s x_s'. Within-school columns: the school intercept acts
-#' as a fixed effect, so I_w / N = N^{-1} sum_s (A_s - b_s b_s' / c_s). The
+#' parameters. Between-school columns: n_g Var(beta_b) -> tau2_school C^(-1),
+#' C = g^(-1) sum_s x_s x_s'. Within-school columns: the school intercept acts
+#' as a fixed effect, so I_w / N = N^(-1) sum_s (A_s - b_s b_s' / c_s). The
 #' between and within blocks are asymptotically independent.
 #' @param fit A `lmerMod` fit with a school random intercept and child-level
 #'   random effects (intercept and optionally slopes), e.g.
@@ -178,11 +178,11 @@ expectedDesignResi <- function(fit, m, school = "schoolid", child = "childid:sch
 #' Design-averaged per-unit SE for the hybrid plasmode
 #'
 #' sqrt(n_k E_X[V(X)]_kk) at g schools and average m students per school,
-#' averaging the conditional covariance V(X) = I(X)^{-1} over `n_rep`
+#' averaging the conditional covariance V(X) = I(X)^(-1) over `n_rep`
 #' resampled sets of g school profiles. Because beta-hat is conditionally
 #' unbiased this is the finite-(g, m) reference for the Monte Carlo SD of
 #' beta-hat; it exceeds `expectedDesignResi()$se_unit` since
-#' E[I^{-1}] >= E[I]^{-1}.
+#' E[I^(-1)] >= E[I]^(-1).
 #' @inheritParams expectedDesignResi
 #' @param g Number of schools.
 #' @param n_rep Number of resampled school sets.

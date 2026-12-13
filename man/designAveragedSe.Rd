@@ -29,10 +29,10 @@ random effects (intercept and optionally slopes), e.g.
 }
 \description{
 sqrt(n_k E_X[V(X)]_kk) at g schools and average m students per school,
-averaging the conditional covariance V(X) = I(X)^{-1} over `n_rep`
+averaging the conditional covariance V(X) = I(X)^(-1) over `n_rep`
 resampled sets of g school profiles. Because beta-hat is conditionally
 unbiased this is the finite-(g, m) reference for the Monte Carlo SD of
 beta-hat; it exceeds `expectedDesignResi()$se_unit` since
-E[I^{-1}] >= E[I]^{-1}.
+E[I^(-1)] >= E[I]^(-1).
 }
 \keyword{internal}

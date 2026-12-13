@@ -241,6 +241,7 @@ resi(model.full, ...)
   unbiased = TRUE,
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
+  cs = FALSE,
   ...
 )
 
@@ -257,6 +258,7 @@ resi(model.full, ...)
   unbiased = TRUE,
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
+  cs = FALSE,
   ...
 )
 
@@ -269,6 +271,7 @@ resi(model.full, ...)
   unbiased = TRUE,
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
+  cs = FALSE,
   ...
 )
 
@@ -279,7 +282,7 @@ resi(model.full, ...)
   anova = TRUE,
   vcovfunc = clubSandwich::vcovCR,
   vcov.args = list(),
-  ci.method = c("normal", "qf", "cf", "none"),
+  ci.method = c("qf", "normal", "cf", "none"),
   ci.design = TRUE,
   ci.vcov.type = c("CR2", "CR0"),
   ...
@@ -292,7 +295,7 @@ resi(model.full, ...)
   anova = TRUE,
   vcovfunc = clubSandwich::vcovCR,
   vcov.args = list(),
-  ci.method = c("normal", "qf", "cf", "none"),
+  ci.method = c("qf", "normal", "cf", "none"),
   ci.design = TRUE,
   ci.vcov.type = c("CR2", "CR0"),
   ...
@@ -374,6 +377,8 @@ See `resi_pe_asymptotic` for details on the asymptotic methods.}
 
 \item{ci.vcov.type}{Character, small-sample adjustment of the residuals (lm, glm: HC type, default `"HC3"`, see \code{\link{resi_pe_asymptotic}}) or cluster scores (`lmerMod`, `lme`: `"CR2"` (default) or `"CR0"`) used to estimate the variance of the RESI estimate for asymptotic confidence intervals.}
 
+\item{cs}{Logical; for GEE models (`geeglm`, `glmgee`, `gee`), also report the cross-sectional RESI (`CS-RESI`) and its bootstrap CI (`CS` columns). By default, `FALSE`. See the Clustered data section.}
+
 \item{ci.design}{Logical; for `lmerMod` and `lme` CIs, include the
 variability of the cluster-level design.}
 }
@@ -407,11 +412,6 @@ the F or Chi-square statistic. The RESI based on the Chi-Square and F statistics
 is always greater than or equal to 0. The type of statistic
 used is listed with the output. See \code{\link{f2S}}, \code{\link{chisq2S}},
 \code{\link{t2S}}, and \code{\link{z2S}} for more details on the formulas.
-
-For GEE (\link[geepack]{geeglm}, \link[glmtoolbox]{glmgee}) models, a longitudinal RESI (L-RESI) and a cross-sectional,
-per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
-specified clustering into account, while the cross-sectional RESI is designed to
-estimate the effect size if a random observation for each participant were collected cross-sectionally.
 
 For most \code{lm} and \code{nls} model types, there is a Bayesian bootstrap
 option available as an alternative to the default, standard non-parametric
@@ -463,7 +463,7 @@ covariances; other fits return point estimates only, with a warning.
 
 \item \code{resi(lmerMod)}: RESI point and asymptotic interval estimation for lmerMod
 models whose random effects are nested in an outermost cluster. CIs use
-cluster-level influence functions (`ci.method` one of `"normal"`, `"qf"`,
+cluster-level influence functions (`ci.method` one of `"qf"` (default), `"normal"`,
 `"cf"`; coefficients get the signed normal CI for `"qf"`). Use
 `vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR`
 (default) for cluster-robust intervals. Cluster-robust RESI estimates use
@@ -516,6 +516,25 @@ biased upward (about +25% in our simulations; under 3% with 100 clusters),
 while its CIs keep nominal coverage. If the point estimate matters most, use
 `resi.vcovfunc = stats::vcov` (model-based) or `resi.vcov.args = list(type = "CR2")`
 (about half the bias, but CIs undercover slightly).
+}
+
+\section{Clustered data}{
+
+For clustered data, the RESI is scaled by the number of independent units.
+For GEE models (\link[geepack]{geeglm}, \link[glmtoolbox]{glmgee}, \code{gee::gee}), the
+`RESI` column is scaled by the number of clusters (the `id` variable). It is the
+effect size per cluster and equals the mixed-model RESI at `level = 1` when
+the clusters are the same. For mixed models (`lmerMod`, `lme`), each term is
+scaled by a term-specific count: terms that are constant within the outermost
+cluster use the number of clusters, and other terms use the number of units at
+`level`.
+
+Earlier versions reported a longitudinal (L-RESI) and a cross-sectional
+(CS-RESI) effect size for GEE and mixed models. These were replaced by this
+level-based scaling. The `RESI` column for GEE is the former L-RESI. The
+CS-RESI targets a different quantity: the effect size in a hypothetical study
+with one random measurement per cluster. It is not a choice of `level`. It is
+available for GEE models with `cs = TRUE`.
 }
 
 \examples{
