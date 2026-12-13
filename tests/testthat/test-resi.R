@@ -255,28 +255,15 @@ test_that("resi produces the correct estimates", {
                tolerance = 1e-07)
   }
 
-  # if(requireNamespace("glmtoolbox")){
-  # for some reason test is saying mod.glmgee not found, can't resolve. manually tested
-  #   # tests don't seem to like passing data argument. I think glmtoolbox deals with environments strangely
-  #   mod.glmgee = glmtoolbox::glmgee(depression ~ diagnose + drug*time, data = data.gee,
-  #                                   id = id, family = binomial, corstr = "independence")
-  #   expect_equal(unname(resi(mod.glmgee, nboot = 10)$coefficients[,'L-RESI']),
-  #                c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258),
-  #                tolerance = 1e-07)
-  #   expect_equal(unname(resi(mod.glmgee, nboot = 10)$coefficients[,'CS-RESI']),
-  #                c(-0.007006305,-0.121182453,0.003769394,0.119402133,-0.069223594),
-  #                tolerance = 1e-07)
-  #
-  #   # # SNV: temporary pasted in for now
-  #   # library(glmtoolbox)
-  #   # data(spruce)
-  #   # m1 =  glmgee(size ~ poly(days,4) + treat, id=tree, family=Gamma(log), data=spruces)
-  #   # debug(resi.glmgee)
-  #   # glmtoolboxRESI = resi(m1, nboot=10, data=spruces)
-  #   # glmtoolboxRESI = resi_pe(m1, nboot=10, data=spruces)
-  #   # ggmod = geeglm(size ~ poly(days,4) + treat, id=tree, family=Gamma(log), data=spruces)
-  #   # geeglmRESI = resi_pe(ggmod)
-  # }
+  if(requireNamespace("glmtoolbox")){
+  # glmgee refits need the data argument (glmtoolbox evaluates data in the calling environment)
+  expect_equal(unname(resi(mod.glmgee, nboot = 10, data = data.gee)$coefficients[,'RESI']),
+               c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258),
+               tolerance = 1e-07)
+  expect_equal(unname(resi(mod.glmgee, nboot = 10, data = data.gee, cs = TRUE)$coefficients[,'CS-RESI']),
+               c(-0.007006305,-0.121182453,0.003769394,0.119402133,-0.069223594),
+               tolerance = 1e-07)
+  }
   expect_equal(unname(suppressWarnings(resi(mod.lme, nboot = 10)$coefficients[,'RESI'])),
                c(3.831170, 1.817081, -0.595757), tolerance = 1e-06)
   if(requireNamespace("lme4")){
@@ -491,9 +478,9 @@ test_that("tibbles work", {
   if(requireNamespace("geepack")){
   expect_equal(unname(resi(mod.geeglm.tib, nboot = 10, data = data.gee)$coefficients[,'RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
   }
-  # if(requireNamespace("glmtoolbox")){
-  #   expect_equal(unname(resi(mod.glmgee.tib, nboot = 10)$coefficients[,'L-RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
-  # }
+  if(requireNamespace("glmtoolbox")){
+  expect_equal(unname(resi(mod.glmgee.tib, nboot = 10, data = data.gee)$coefficients[,'RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
+  }
   if(requireNamespace("lme4")){
   expect_equal(unname(suppressWarnings(resi(mod.lmerMod.tib, nboot = 10))$coefficients[,'RESI']),c(8.934602, 1.642326), tolerance = 1e-06)
   }

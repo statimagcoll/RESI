@@ -726,22 +726,11 @@ resi.glmgee = function(model.full, model.reduced = NULL, data, anova = FALSE,
                                      alpha = 0.05, store.boot = FALSE,
                                      unbiased = TRUE, parallel = c("no", "multicore", "snow"),
                                      ncpus = getOption("boot.ncpus", 1L), cs = FALSE, ...){
-  # Capture the call to my_function
-  call <- match.call()
-
-  # Get the argument names and their default values
-  formal_args <- formals(resi.glmgee)
-
-  # Create a list of all arguments including defaults
-  args_list <- as.list(formal_args)
-  # remove ellipses
-  args_list = args_list[-length(args_list)]
-
-  # Update the list with the user's inputs from the call (if provided)
-  for (name in names(call)[-1]) {  # Exclude the function name
-    args_list[[name]] <- call[[name]]
-  }
-  do.call(resi.geeglm, args_list)
+  # Missing `data` propagates, so resi.geeglm falls back to model.full$data.
+  resi.geeglm(model.full, model.reduced = model.reduced, data = data, anova = anova,
+              coefficients = coefficients, overall = overall, nboot = nboot,
+              alpha = alpha, store.boot = store.boot, unbiased = unbiased,
+              parallel = parallel, ncpus = ncpus, cs = cs, ...)
 }
 
  #' @describeIn resi RESI point and interval estimation for GEE models

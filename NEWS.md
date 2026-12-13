@@ -7,6 +7,7 @@
 - The default `ci.method` for `lmerMod`/`lme` is now `"qf"`, matching `lm`/`glm`/`gam`. In simulations it gave better ANOVA coverage than `"normal"`. Coefficient CIs are unchanged because `"qf"` uses the signed normal interval for single coefficients.
 - Fixed the fast CR2 covariance for clusters that alone determine a coefficient (for example, the only cluster at a level of a cluster-level factor). It now uses a generalized inverse root, matching `clubSandwich`.
 - **Breaking:** GEE models (`geeglm`, `glmgee`, `gee`) report a single `RESI` column, the former `L-RESI`, scaled by the number of clusters. Its bootstrap CIs use the standard `2.5%`/`97.5%` columns, so `print()`, `plot()`, `summary()`, and `anova()` work as for other models. This matches the mixed-model RESI at `level = 1`. The L-/CS-RESI distinction was replaced by level-based scaling (see "Clustered data" in `?resi`). The cross-sectional RESI is opt-in with `cs = TRUE` (`CS-RESI` and `CS` CI columns).
+- `resi()` for `glmgee` works when called inside a function. It previously rebuilt its call from unevaluated arguments, so objects outside the global environment were not found. The glmgee tests are re-enabled.
 - New website articles: "RESI for Common Models: A Quick Guide" (`articles/resi_models`) and "CI Validation: Updates for lm/glm, Mixed Models, and GAMs" (`articles/ci_validation_updates`).
 
 # RESI 1.5.1.9001

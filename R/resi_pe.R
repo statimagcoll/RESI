@@ -727,7 +727,7 @@ resi_pe.glmgee <- function(model.full, model.reduced = NULL, data, anova = TRUE,
     warning('anova not currently supported for glmgee class.')
   #   # longitudinal RESI
   #   anova.tab <- as.data.frame(anova(model.full, verbose=FALSE))
-  #   anova.tab[,"L-RESI"] = chisq2S(anova.tab[," Chi  "], anova.tab[," df"], N)
+  #   anova.tab[,"RESI"] = chisq2S(anova.tab[," Chi  "], anova.tab[," df"], N)
   #
   #   # CS RESI
   #   # M: use anova() on new mod with substituted variance
@@ -735,9 +735,9 @@ resi_pe.glmgee <- function(model.full, model.reduced = NULL, data, anova = TRUE,
   #   # anova.tab[,"CS-RESI"] = chisq2S(anova.tabcs[," Chi  "], anova.tabcs[," df"], N)
   #   #
   #   output$anova = anova.tab
-  #   output$estimates = c(output$estimates, anova.tab$`L-RESI`)
+  #   output$estimates = c(output$estimates, anova.tab$RESI)
   #   names.est = c(names.est, rep(rownames(anova.tab), 1))
-  #   # output$estimates = c(output$estimates, anova.tab$`L-RESI`,
+  #   # output$estimates = c(output$estimates, anova.tab$RESI,
   #   #                      anova.tab[,"CS-RESI"])
   #   # names.est = c(names.est, rep(rownames(anova.tab), 2))
   #   names(output$estimates) = names.est
