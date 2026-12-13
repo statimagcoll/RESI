@@ -60,23 +60,10 @@ Anova.resi <- function(mod, alpha = NULL, ...){
         stop('\nresi function was not run with store.boot = TRUE option')
       }
     }
-    if(is.null(mod$boot.results)){
-      output = mod$anova[c(1:(which(colnames(mod$anova) == 'RESI')),
-                              which(colnames(mod$anova)%in%
-                                      c(paste(alpha/2*100, '%', sep=''),
-                                        paste((1-alpha/2)*100, '%', sep=''))))]
-    }
-    else{
-      output = mod$anova[,1:(which(colnames(mod$anova) == 'RESI'))]
-      boot.results = mod$boot.results$t
-      CIs = apply(boot.results[,(ncol(boot.results)-
-                                          nrow(mod$anova[which(rownames(mod$anova)
-                                                                  != "Residuals"),])+1):
-                                        ncol(boot.results)], 2,  quantile,
-                  probs = sort(c(alpha/2, 1-alpha/2)), na.rm = TRUE)
-      CIs = t(CIs)
-      output[1:nrow(CIs), c(paste(alpha/2*100, '%', sep=''),
-                            paste((1-rev(alpha)/2)*100, '%', sep=''))] = CIs
+    if (!is.null(mod$boot.results)) {
+      output <- .resi_boot_ci_table(mod, "anova", alpha)
+    } else {
+      output <- .resi_select_ci_table(mod$anova, alpha)
     }
   }
   return(output)
@@ -144,22 +131,10 @@ anova.resi <- function(object, alpha = NULL, ...){
         stop("\nresi function was not run with store.boot = TRUE option")
       }
     }
-    if(is.null(object$boot.results)){
-      output = object$anova[c(1:(which(colnames(object$anova) == "RESI")),
-                              which(colnames(object$anova)%in%
-                                      c(paste(alpha/2*100, "%", sep=""),
-                                        paste((1-alpha/2)*100, "%", sep=""))))]
-    }
-    else{
-      output = object$anova[,1:(which(colnames(object$anova) == "RESI"))]
-      boot.results = object$boot.results$t
-      CIs = apply(boot.results[,(ncol(boot.results)-
-                                          nrow(object$anova)+1):
-                                        ncol(boot.results)], 2,
-                  quantile, probs = sort(c(alpha/2, 1-alpha/2)), na.rm = TRUE)
-      CIs = t(CIs)
-      output[1:nrow(CIs), c(paste(alpha/2*100, "%", sep=""),
-                            paste((1-rev(alpha)/2)*100, "%", sep=""))] = CIs
+    if (!is.null(object$boot.results)) {
+      output <- .resi_boot_ci_table(object, "anova", alpha)
+    } else {
+      output <- .resi_select_ci_table(object$anova, alpha)
     }
   }
   return(output)

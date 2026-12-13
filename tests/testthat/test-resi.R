@@ -625,3 +625,64 @@ if (requireNamespace("geepack", quietly = TRUE)) {
     expect_no_error(plot(anova(r)))
   })
 }
+
+test_that("GEE bootstrap CIs use the correct RESI columns at new alpha levels", {
+  skip_if_not_installed("geepack")
+  set.seed(12)
+  r <- resi(mod.geeglm, nboot = 25, data = data.gee,
+            store.boot = TRUE, cs = TRUE)
+  alpha <- 0.01
+  lower <- paste0(alpha / 2 * 100, "%")
+  upper <- paste0((1 - alpha / 2) * 100, "%")
+  cs_lower <- paste0("CS ", lower)
+  cs_upper <- paste0("CS ", upper)
+  boot_t <- r$boot.results$t
+  n_coef <- nrow(r$coefficients)
+  coef_resi <- t(apply(boot_t[, 2:(n_coef + 1), drop = FALSE], 2,
+                       quantile, probs = c(alpha / 2, 1 - alpha / 2), na.rm = TRUE))
+  coef_cs <- t(apply(boot_t[, (n_coef + 2):(2 * n_coef + 1), drop = FALSE], 2,
+                     quantile, probs = c(alpha / 2, 1 - alpha / 2), na.rm = TRUE))
+
+  coef_table <- summary(r, alpha = alpha)$coefficients
+  expect_equal(coef_table[[lower]], coef_resi[, 1])
+  expect_equal(coef_table[[upper]], coef_resi[, 2])
+  expect_equal(coef_table[[cs_lower]], coef_cs[, 1])
+  expect_equal(coef_table[[cs_upper]], coef_cs[, 2])
+  expect_true(all(c("RESI", lower, upper, "CS-RESI", cs_lower, cs_upper) %in%
+                    names(coef_table)))
+
+  anova_table <- anova(r, alpha = alpha)
+  expect_true(all(c("RESI", lower, upper, "CS-RESI", cs_lower, cs_upper) %in%
+                    names(anova_table)))
+  expect_no_error(car::Anova(r, alpha = alpha))
+  expect_no_error(omnibus(r, alpha = alpha))
+  pdf(NULL)
+  on.exit(dev.off(), add = TRUE)
+  expect_no_error(plot(r, alpha = alpha))
+  expect_no_error(plot(anova_table))
+  expect_no_error(ggplot2::ggplot(r, alpha = alpha))
+  expect_no_error(ggplot2::ggplot(anova_table))
+})
+
+test_that("GEE alternate-alpha bootstrap CIs work without an overall test", {
+  skip_if_not_installed("gee")
+  set.seed(13)
+  r <- resi(mod.gee, data = data.gee, nboot = 25, store.boot = TRUE)
+  expect_null(r$overall)
+  expect_true(all(c("RESI", "0.5%", "99.5%") %in%
+                    names(summary(r, alpha = 0.01)$coefficients)))
+  pdf(NULL)
+  on.exit(dev.off(), add = TRUE)
+  expect_no_error(plot(r, alpha = 0.01))
+})
+
+test_that("GEE alternate-alpha ANOVA bootstrap CIs handle one term", {
+  skip_if_not_installed("geepack")
+  skip_if_not_installed("lme4")
+  fit <- geepack::geeglm(Reaction ~ Days, id = Subject, data = lme4::sleepstudy,
+                         corstr = "exchangeable")
+  r <- resi(fit, data = lme4::sleepstudy, nboot = 25, store.boot = TRUE)
+  expect_equal(nrow(anova(r, alpha = 0.01)), 1L)
+  expect_true(all(c("RESI", "0.5%", "99.5%") %in%
+                    names(anova(r, alpha = 0.01))))
+})
