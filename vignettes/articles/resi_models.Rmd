@@ -72,7 +72,7 @@ plot(anova(rob))
 
 # Linear mixed model (`lmer` or `lme`)
 
-For mixed models, each RESI is scaled by a term-specific sample size. A term that is constant within a cluster (for example, a subject-level covariate) uses the number of clusters. Other terms use the number of units at `level`; `level = 1` gives the effect size per subject. Robust CIs use cluster-robust (CR2) standard errors with a $t$ reference on $g - 1$ degrees of freedom, where $g$ is the number of clusters. `ci.method = "qf"` gives the best coverage for ANOVA terms.
+For mixed models, each RESI is scaled by a term-specific sample size. A term that is constant within a cluster (for example, a subject-level covariate) uses the number of clusters. Other terms use the number of units at `level`; `level = 1` gives the effect size per subject. Robust CIs use cluster-robust (CR2) standard errors with a $t$ reference on $g - 1$ degrees of freedom, where $g$ is the number of clusters. The default `ci.method = "qf"` gave the best ANOVA coverage in simulations.
 
 ## Computing robust/parametric RESI
 
@@ -80,8 +80,8 @@ For mixed models, each RESI is scaled by a term-specific sample size. A term tha
 library(RESI)
 library(lme4)
 fit <- lmer(Reaction ~ Days + (Days | Subject), data = sleepstudy)
-rob <- resi(fit, level = 1, ci.method = "qf")                                 # robust (default)
-param <- resi(fit, level = 1, ci.method = "qf", resi.vcovfunc = stats::vcov)    # parametric
+rob <- resi(fit, level = 1)                                 # robust (default)
+param <- resi(fit, level = 1, resi.vcovfunc = stats::vcov) # parametric
 ```
 
 The same code works for `nlme::lme`:
@@ -89,7 +89,7 @@ The same code works for `nlme::lme`:
 ```{r lme-fit}
 library(nlme)
 fit_lme <- lme(Reaction ~ Days, random = ~ Days | Subject, data = sleepstudy)
-rob_lme <- resi(fit_lme, level = 1, ci.method = "qf")
+rob_lme <- resi(fit_lme, level = 1)
 ```
 
 ## Coefficient and Anova table and figure results
@@ -181,8 +181,8 @@ Use the code on this page. Follow these rules:
    and use bootstrap CIs (nboot = 1000).
 2. Use the robust RESI (the default) unless the user asks for the parametric version.
    Parametric: add resi.vcovfunc = stats::vcov (not available for GEE).
-   Mixed models: always set level (usually level = 1, the subject/cluster level) and
-   ci.method = "qf". GEE: pass data = and nboot = 1000.
+   Mixed models: always set level (usually level = 1, the subject/cluster level).
+   GEE: pass data = and nboot = 1000.
 3. Report tables with knitr::kable(summary(x)$coefficients, digits = 3) and
    knitr::kable(anova(x), digits = 3), and figures with plot(x) and plot(anova(x)).
    Do not edit or reformat the numbers by hand.

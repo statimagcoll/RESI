@@ -279,7 +279,7 @@ resi(model.full, ...)
   anova = TRUE,
   vcovfunc = clubSandwich::vcovCR,
   vcov.args = list(),
-  ci.method = c("normal", "qf", "cf", "none"),
+  ci.method = c("qf", "normal", "cf", "none"),
   ci.design = TRUE,
   ci.vcov.type = c("CR2", "CR0"),
   ...
@@ -292,7 +292,7 @@ resi(model.full, ...)
   anova = TRUE,
   vcovfunc = clubSandwich::vcovCR,
   vcov.args = list(),
-  ci.method = c("normal", "qf", "cf", "none"),
+  ci.method = c("qf", "normal", "cf", "none"),
   ci.design = TRUE,
   ci.vcov.type = c("CR2", "CR0"),
   ...
@@ -463,7 +463,7 @@ covariances; other fits return point estimates only, with a warning.
 
 \item \code{resi(lmerMod)}: RESI point and asymptotic interval estimation for lmerMod
 models whose random effects are nested in an outermost cluster. CIs use
-cluster-level influence functions (`ci.method` one of `"normal"`, `"qf"`,
+cluster-level influence functions (`ci.method` one of `"qf"` (default), `"normal"`,
 `"cf"`; coefficients get the signed normal CI for `"qf"`). Use
 `vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR`
 (default) for cluster-robust intervals. Cluster-robust RESI estimates use

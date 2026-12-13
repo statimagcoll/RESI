@@ -790,7 +790,7 @@ resi.gee = function(model.full, data, nboot = 1000, alpha = 0.05,
 #' @export
 resi.lme = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
                      vcovfunc = clubSandwich::vcovCR, vcov.args = list(),
-                     ci.method = c("normal", "qf", "cf", "none"),
+                     ci.method = c("qf", "normal", "cf", "none"),
                      ci.design = TRUE, ci.vcov.type = c("CR2", "CR0"), ...){
   ci.method <- match.arg(ci.method)
   why <- .mixedCiLmeUnsupported(model.full)
@@ -810,7 +810,7 @@ resi.lme = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
 
 #' @describeIn resi RESI point and asymptotic interval estimation for lmerMod
 #'   models whose random effects are nested in an outermost cluster. CIs use
-#'   cluster-level influence functions (`ci.method` one of `"normal"`, `"qf"`,
+#'   cluster-level influence functions (`ci.method` one of `"qf"` (default), `"normal"`,
 #'   `"cf"`; coefficients get the signed normal CI for `"qf"`). Use
 #'   `vcovfunc = stats::vcov` for model-based or `clubSandwich::vcovCR`
 #'   (default) for cluster-robust intervals. Cluster-robust RESI estimates use
@@ -826,7 +826,7 @@ resi.lme = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
 #' @export
 resi.lmerMod = function(model.full, alpha = 0.05, nboot = 1000, anova = TRUE,
                          vcovfunc = clubSandwich::vcovCR, vcov.args = list(),
-                         ci.method = c("normal", "qf", "cf", "none"),
+                         ci.method = c("qf", "normal", "cf", "none"),
                          ci.design = TRUE, ci.vcov.type = c("CR2", "CR0"), ...){
   ci.method <- match.arg(ci.method)
   .resiMixedWithCi(model.full, "lmerMod", alpha, anova, vcovfunc, vcov.args,
