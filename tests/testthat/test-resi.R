@@ -239,18 +239,18 @@ test_that("resi produces the correct estimates", {
                tolerance = 1e-05)
   }
   if(requireNamespace("gee")){
-  expect_equal(unname(resi(mod.gee, nboot = 10, data = data.gee)$coefficients[,'L-RESI']),
+  expect_equal(unname(resi(mod.gee, nboot = 10, data = data.gee)$coefficients[,'RESI']),
                c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258),
                tolerance = 1e-07)
-  expect_equal(unname(resi(mod.gee, nboot = 10, data = data.gee)$coefficients[,'CS-RESI']),
+  expect_equal(unname(resi(mod.gee, nboot = 10, data = data.gee, cs = TRUE)$coefficients[,'CS-RESI']),
                c(-0.007006305,-0.121182453,0.003769394,0.119402133,-0.069223594),
                tolerance = 1e-07)
   }
   if(requireNamespace("geepack")){
-  expect_equal(unname(resi(mod.geeglm, nboot = 10, data = data.gee)$coefficients[,'L-RESI']),
+  expect_equal(unname(resi(mod.geeglm, nboot = 10, data = data.gee)$coefficients[,'RESI']),
                c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258),
                tolerance = 1e-07)
-  expect_equal(unname(resi(mod.geeglm, nboot = 10, data = data.gee)$coefficients[,'CS-RESI']),
+  expect_equal(unname(resi(mod.geeglm, nboot = 10, data = data.gee, cs = TRUE)$coefficients[,'CS-RESI']),
                c(-0.007006305,-0.121182453,0.003769394,0.119402133,-0.069223594),
                tolerance = 1e-07)
   }
@@ -310,11 +310,14 @@ test_that("RESI estimates are in between the confidence limits", {
   # resi.obj = resi(mod.hurdle, nboot = 500)
   # expect_true(all(resi.obj$coefficients$RESI >= resi.obj$coefficients$`2.5%`) & all(resi.obj$coefficients$RESI <= resi.obj$coefficients$`97.5%`))
   if(requireNamespace("geepack")){
-  resi.obj = resi(mod.geeglm, nboot = 500)
-  expect_true(all(resi.obj$coefficients$`L-RESI` >= resi.obj$coefficients$`L 2.5%`) & all(resi.obj$coefficients$RESI <= resi.obj$coefficients$`L 97.5%`))
-  expect_true(all(resi.obj$coefficients$`CS-RESI` >= resi.obj$coefficients$`CS 2.5%`) & all(resi.obj$coefficients$RESI <= resi.obj$coefficients$`CS 97.5%`))
-  expect_true(all(resi.obj$anova$`L-RESI` >= resi.obj$anova$`L 2.5%`) & all(resi.obj$anova$RESI <= resi.obj$anova$`L 97.5%`))
-  expect_true(all(resi.obj$anova$`CS-RESI` >= resi.obj$anova$`CS 2.5%`) & all(resi.obj$anova$RESI <= resi.obj$anova$`CS 97.5%`))}
+  resi.obj = resi(mod.geeglm, nboot = 500, cs = TRUE)
+  for (tab in list(resi.obj$coefficients, resi.obj$anova)) {
+    expect_true(all(tab$RESI >= tab$`2.5%` & tab$RESI <= tab$`97.5%`))
+    expect_true(all(tab$`CS-RESI` >= tab$`CS 2.5%` & tab$`CS-RESI` <= tab$`CS 97.5%`))
+    expect_equal(match(c("RESI", "2.5%", "97.5%", "CS-RESI", "CS 2.5%", "CS 97.5%"), names(tab)),
+                 match("RESI", names(tab)) + 0:5)
+  }
+  expect_false(any(c("L-RESI", "CS-RESI") %in% names(resi(mod.geeglm, nboot = 10)$coefficients)))}
 })
 
 test_that("lmer spline model with ns(Days, 3) runs in resi_pe", {
@@ -483,10 +486,10 @@ test_that("tibbles work", {
   expect_equal(unname(resi(mod.zinf.tib, nboot = 1)$estimates[c(1, 2, 5, 8, 10)]), c(0.23725614, 0.11892936, -0.07014934, -0.03481673, -0.03461235), tolerance = 1e-05)
   }
   if(requireNamespace("gee")){
-  expect_equal(unname(resi(mod.gee.tib, nboot = 10, data = data.gee)$coefficients[,'L-RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
+  expect_equal(unname(resi(mod.gee.tib, nboot = 10, data = data.gee)$coefficients[,'RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
   }
   if(requireNamespace("geepack")){
-  expect_equal(unname(resi(mod.geeglm.tib, nboot = 10, data = data.gee)$coefficients[,'L-RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
+  expect_equal(unname(resi(mod.geeglm.tib, nboot = 10, data = data.gee)$coefficients[,'RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
   }
   # if(requireNamespace("glmtoolbox")){
   #   expect_equal(unname(resi(mod.glmgee.tib, nboot = 10)$coefficients[,'L-RESI']), c(-0.02585617, -0.48811210, 0.01414410, 0.56177861, -0.29398258), tolerance = 1e-07)
@@ -626,7 +629,7 @@ if (requireNamespace("robustbase", quietly = TRUE)) {
 
 
 if (requireNamespace("geepack", quietly = TRUE)) {
-  test_that("plot methods use the L-RESI for GEE objects", {
+  test_that("plot methods work for GEE objects", {
     r <- resi(mod.geeglm, nboot = 10, data = data.gee)
     pdf(NULL)
     on.exit(dev.off())

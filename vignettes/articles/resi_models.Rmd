@@ -140,10 +140,7 @@ plot(anova(rob))
 
 # Generalized estimating equations (`geeglm`)
 
-A GEE is already robust, so there is no parametric version. `resi()` reports two effect sizes, with bootstrap CIs (`nboot`, resampling clusters):
-
-- the longitudinal RESI (L-RESI), for the whole cluster;
-- the cross-sectional RESI (CS-RESI), for a single measurement per subject.
+A GEE is already robust, so there is no parametric version. The RESI is scaled by the number of clusters (here, subjects), so it equals the mixed-model RESI with `level = 1`. CIs use a bootstrap that resamples clusters (`nboot`). Add `cs = TRUE` to also report the cross-sectional RESI (CS-RESI): the effect size for a study with one measurement per subject.
 
 ## Computing robust RESI
 
@@ -189,7 +186,6 @@ Use the code on this page. Follow these rules:
 4. In text, report each effect as: RESI = 0.59, 95% CI [0.52, 0.66].
    Use the ANOVA table for multi-level factors and smooth terms, and the
    coefficient table for single coefficients (its RESI is signed).
-   For GEE, report L-RESI (and CS-RESI if useful).
    Common benchmarks: |RESI| of about 0.1 small, 0.25 medium, 0.4 large
    (Cohen's d of 0.2, 0.5, 0.8).
 5. Methods sentence (adapt to the model):

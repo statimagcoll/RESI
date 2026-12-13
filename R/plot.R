@@ -14,7 +14,6 @@
 #' plot function, the confidence intervals. Arguments specifically for the y-axis (variable names)
 #' can be specified using `yaxis.args`. To manually adjust the size of the y-axis labels without
 #' affecting the x-axis, the user can specify a value for `ycex.axis`.
-#' For GEE models, the longitudinal RESI (L-RESI) and its CIs are plotted.
 #' @return Returns a plot of RESI point estimates
 #' @examples
 #' # create a resi object
@@ -81,17 +80,6 @@ plot.resi = function(x, alpha = NULL, ycex.axis = NULL, yaxis.args = list(),
   } else{
     ll = ul = "RESI"
   }
-  est = "RESI"
-  # GEE objects report the longitudinal (L-) and cross-sectional (CS-) RESI
-  if (!("RESI" %in% colnames(x$coefficients)) && "L-RESI" %in% colnames(x$coefficients)){
-    est = "L-RESI"
-    if (ll != "RESI"){
-      ll = paste("L", ll)
-      ul = paste("L", ul)
-    } else {
-      ll = ul = est
-    }
-  }
 
   vnames = rownames(x$coefficients)
   # width of labels
@@ -116,10 +104,10 @@ plot.resi = function(x, alpha = NULL, ycex.axis = NULL, yaxis.args = list(),
 
   er = 0.2 * (length(vnames)/(length(vnames) + 1))
 
-  plot(x = x$coefficients[,est], y = length(vnames):1,
+  plot(x = x$coefficients[,"RESI"], y = length(vnames):1,
        xlim = c(min(0, min(x$coefficients[,ll])), max(x$coefficients[,ul])),
-       xlab = paste(est, "Estimate"), yaxt = "n", ylab = "",
-       main = paste("Coefficient ", est, " Estimates and ", (1-alpha)*100, "%", " CIs", sep=""),...)
+       xlab = "RESI Estimate", yaxt = "n", ylab = "",
+       main = paste("Coefficient RESI Estimates and ", (1-alpha)*100, "%", " CIs", sep=""),...)
   if (!(is.null(x$alpha))){
     for (i in length(vnames):1){
       lines(x = c(x$coefficients[-1*(i-length(vnames)) + 1,ll],
@@ -151,17 +139,10 @@ plot.anova_resi = function(x, alpha = NULL, ycex.axis = NULL, yaxis.args = list(
                            automar = TRUE, ...){
   dots = list(...)
 
-  est = "RESI"
-  pre = ""
-  # GEE objects report the longitudinal (L-) and cross-sectional (CS-) RESI
-  if (!("RESI" %in% colnames(x)) && "L-RESI" %in% colnames(x)){
-    est = "L-RESI"
-    pre = "L "
-  }
-  cols = grep(paste0("^", pre, "[0-9.]+%$"), colnames(x))
+  cols = grep("%", colnames(x))
   if (length(cols) != 0){
     if (is.null(alpha)){
-      alpha = gsub(paste0("^", pre, "|%"), "", colnames(x)[cols[1]])
+      alpha = gsub("%", "", colnames(x)[cols[1]])
       alpha = as.numeric(alpha)*2/100
     }
     else{
@@ -170,12 +151,12 @@ plot.anova_resi = function(x, alpha = NULL, ycex.axis = NULL, yaxis.args = list(
         alpha = alpha[1]
       }
     }
-    ll = paste(pre, alpha/2*100, "%", sep="")
-    ul = paste(pre, (1-alpha/2)*100, "%", sep="")
+    ll = paste(alpha/2*100, "%", sep="")
+    ul = paste((1-alpha/2)*100, "%", sep="")
     if (!(ll %in% colnames(x))){
       stop("\nSpecified alpha not found in the resi object")
     }} else{
-      ll = ul = est
+      ll = ul = "RESI"
     }
 
   vnames = rownames(x)[which(rownames(x) != "Residuals")]
@@ -201,9 +182,9 @@ plot.anova_resi = function(x, alpha = NULL, ycex.axis = NULL, yaxis.args = list(
 
   er = 0.2 * (length(vnames)/(length(vnames) + 1))
 
-  plot(x = x[which(rownames(x) != "Residuals"), est], y = length(vnames):1,
-       xlim = c(0, max(x[,ul], na.rm = TRUE)), xlab = paste(est, "Estimate"),
-       yaxt = "n", ylab = "", main = paste("Anova ", est, " Estimates and ",
+  plot(x = x[which(rownames(x) != "Residuals"), "RESI"], y = length(vnames):1,
+       xlim = c(0, max(x[,ul], na.rm = TRUE)), xlab = "RESI Estimate",
+       yaxt = "n", ylab = "", main = paste("Anova RESI Estimates and ",
                                            (1-alpha)*100, "%", " CIs", sep=""),...)
   if (length(cols) != 0){
     for (i in length(vnames):1){

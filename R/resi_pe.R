@@ -20,6 +20,7 @@ utils::globalVariables("w_cs")
 #' @param resi.vcovfunc Covariance estimator for the RESI point estimate. By default (`NULL`), HC0 when `vcovfunc` is sandwich::vcovHC, otherwise `vcovfunc`. See \code{\link{resi}}.
 #' @param resi.vcov.args List, arguments for the RESI covariance estimator; by default (`NULL`) derived from `vcov.args`. See \code{\link{resi}}.
 #' @param unbiased Logical, whether to use the unbiased or alternative T/Z statistic to RESI conversion. By default, `TRUE`. See details.
+#' @param cs Logical; for GEE models, also estimate the cross-sectional RESI (`CS-RESI`). By default, `FALSE`.
 #' @param waldtype Numeric, indicates which function to use for overall Wald test. 0 (default) = lmtest::waldtest Chi-square, 1 = lmtest::waldtest F, 2 = aod::wald.test
 #' @param ... Ignored.
 #' @importFrom aod wald.test
@@ -54,10 +55,9 @@ utils::globalVariables("w_cs")
 #' used is listed with the output. See \code{\link{f2S}}, \code{\link{chisq2S}},
 #' \code{\link{t2S}}, and \code{\link{z2S}} for more details on the formulas.
 #'
-#' For GEE (\code{geeglm}) models, a longitudinal RESI (L-RESI) and a cross-sectional,
-#' per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
-#' specified clustering into account, while the cross-sectional RESI is estimated
-#' using a model where each measurement is its own cluster.
+#' For GEE models (\code{geeglm}, \code{glmgee}, \code{gee}), the RESI is scaled
+#' by the number of clusters. The cross-sectional RESI (CS-RESI) is added with
+#' `cs = TRUE`. See the Clustered data section of \code{\link{resi}}.
 #'
 #' @return Returns a list containing RESI point estimates
 #' @examples
@@ -512,7 +512,8 @@ resi_pe.glmrob <- function(model.full, model.reduced = NULL, data, anova = TRUE,
 #' @describeIn resi_pe RESI point estimation for geeglm object
 #' @export
 resi_pe.geeglm <- function(model.full, model.reduced = NULL, data, anova = TRUE,
-                           coefficients = TRUE, overall = TRUE, unbiased = TRUE, ...){
+                           coefficients = TRUE, overall = TRUE, unbiased = TRUE,
+                           cs = FALSE, ...){
 
   if (missing(data)){
     data = model.full$data
@@ -570,12 +571,12 @@ resi_pe.geeglm <- function(model.full, model.reduced = NULL, data, anova = TRUE,
   # overall
   # longitudinal
   overall.tab = anova(model.full, model.reduced)
-  overall.tab[,"L-RESI"] = chisq2S(overall.tab[,"X2"], overall.tab[,"Df"], N)
+  overall.tab[,"RESI"] = chisq2S(overall.tab[,"X2"], overall.tab[,"Df"], N)
 
   output$model.reduced = list(call = model.reduced$call, formula = form.reduced)
-  output$estimates = c(overall.tab[,"L-RESI"])
+  output$estimates = c(overall.tab[,"RESI"])
   output$overall = overall.tab
-  names.est = c("Overall-L")
+  names.est = c("Overall")
   names(output$estimates) = names.est
   }
 
@@ -591,18 +592,18 @@ resi_pe.geeglm <- function(model.full, model.reduced = NULL, data, anova = TRUE,
                                  coefficients.tab[,"Pr(>|z|)"],
                                  row.names = rownames(coefficients.tab))
     colnames(coefficients.df) = colnames(coefficients.tab)
-    coefficients.df[,"L-RESI"] = z2S(coefficients.df[,"z value"], N, unbiased)
+    coefficients.df[,"RESI"] = z2S(coefficients.df[,"z value"], N, unbiased)
+    output$estimates = c(output$estimates, coefficients.df$RESI)
+    names.est = c(names.est, rownames(coefficients.df))
 
-    # CS RESI
-    # M: use independence mod
-    coefficients.tabcs <- lmtest::coeftest(mod_ind, vcov. = cov_ind)
-    z_cs = coefficients.tabcs[,"z value"]
-    coefficients.df[,"CS-RESI"] = z2S(z_cs, N, unbiased)
+    if (cs) {
+      coefficients.tabcs <- lmtest::coeftest(mod_ind, vcov. = cov_ind)
+      coefficients.df[,"CS-RESI"] = z2S(coefficients.tabcs[,"z value"], N, unbiased)
+      output$estimates = c(output$estimates, coefficients.df[,"CS-RESI"])
+      names.est = c(names.est, rownames(coefficients.df))
+    }
 
     output$coefficients = coefficients.df
-    output$estimates = c(output$estimates, coefficients.df$`L-RESI`,
-                         coefficients.df[,"CS-RESI"])
-    names.est = c(names.est, rep(rownames(coefficients.df), 2))
     names(output$estimates) = names.est
   }
 
@@ -610,18 +611,19 @@ resi_pe.geeglm <- function(model.full, model.reduced = NULL, data, anova = TRUE,
   if (anova) {
     # longitudinal RESI
     anova.tab <- anova(model.full)
-    anova.tab[,"L-RESI"] = chisq2S(anova.tab[,"X2"], anova.tab[,"Df"], N)
+    anova.tab[,"RESI"] = chisq2S(anova.tab[,"X2"], anova.tab[,"Df"], N)
+    output$estimates = c(output$estimates, anova.tab$RESI)
+    names.est = c(names.est, rownames(anova.tab))
 
-    # CS RESI
-    # M: use anova() on new mod with substituted variance
-    anova.tabcs <- suppressMessages(car::Anova(mod_indg, vcov. = cov_ind,
-                                               test.statistic = "Wald"))
-    anova.tab[,"CS-RESI"] = chisq2S(anova.tabcs[,"Chisq"], anova.tabcs[,"Df"], N)
+    if (cs) {
+      anova.tabcs <- suppressMessages(car::Anova(mod_indg, vcov. = cov_ind,
+                                                 test.statistic = "Wald"))
+      anova.tab[,"CS-RESI"] = chisq2S(anova.tabcs[,"Chisq"], anova.tabcs[,"Df"], N)
+      output$estimates = c(output$estimates, anova.tab[,"CS-RESI"])
+      names.est = c(names.est, rownames(anova.tab))
+    }
 
     output$anova = anova.tab
-    output$estimates = c(output$estimates, anova.tab$`L-RESI`,
-                         anova.tab[,"CS-RESI"])
-    names.est = c(names.est, rep(rownames(anova.tab), 2))
     names(output$estimates) = names.est
     class(output$anova) = c("anova_resi", class(output$anova))
   }
@@ -635,7 +637,8 @@ resi_pe.geeglm <- function(model.full, model.reduced = NULL, data, anova = TRUE,
 #' @describeIn resi_pe RESI point estimation for glmgee object
 #' @export
 resi_pe.glmgee <- function(model.full, model.reduced = NULL, data, anova = TRUE,
-                           coefficients = TRUE, overall = TRUE, unbiased = TRUE, ...){
+                           coefficients = TRUE, overall = TRUE, unbiased = TRUE,
+                           cs = FALSE, ...){
   if (missing(data)){
     data = model.full$data
   }
@@ -682,12 +685,12 @@ resi_pe.glmgee <- function(model.full, model.reduced = NULL, data, anova = TRUE,
     # overall
     # longitudinal
     overall.tab = as.data.frame(anova(model.reduced, model.full, verbose=FALSE))
-    overall.tab[,"L-RESI"] = chisq2S(overall.tab[," Chi  "], overall.tab[," df"], N)
+    overall.tab[,"RESI"] = chisq2S(overall.tab[," Chi  "], overall.tab[," df"], N)
 
     output$model.reduced = list(call = model.reduced$call, formula = form.reduced)
-    output$estimates = c(overall.tab[,"L-RESI"])
+    output$estimates = c(overall.tab[,"RESI"])
     output$overall = overall.tab
-    names.est = c("Overall-L")
+    names.est = c("Overall")
     names(output$estimates) = names.est
   }
 
@@ -704,17 +707,18 @@ resi_pe.glmgee <- function(model.full, model.reduced = NULL, data, anova = TRUE,
                                  row.names = rownames(coefficients.tab))
     colnames(coefficients.df) = colnames(coefficients.tab)
     # glmgee uses t-statistic and t- reference distribution
-    coefficients.df[,"L-RESI"] = z2S(coefficients.df[,"z value"], n=N, unbiased)
+    coefficients.df[,"RESI"] = z2S(coefficients.df[,"z value"], n=N, unbiased)
+    output$estimates = c(output$estimates, coefficients.df$RESI)
+    names.est = c(names.est, rownames(coefficients.df))
 
-    # CS RESI
-    # M: use independence mod
-    coefficients.tabcs <- lmtest::coeftest(mod_ind, vcov. = cov_ind, df=Inf)
-    coefficients.df[,"CS-RESI"] = z2S(coefficients.tabcs[,"z value"], n=N, unbiased)
+    if (cs) {
+      coefficients.tabcs <- lmtest::coeftest(mod_ind, vcov. = cov_ind, df=Inf)
+      coefficients.df[,"CS-RESI"] = z2S(coefficients.tabcs[,"z value"], n=N, unbiased)
+      output$estimates = c(output$estimates, coefficients.df[,"CS-RESI"])
+      names.est = c(names.est, rownames(coefficients.df))
+    }
 
     output$coefficients = coefficients.df
-    output$estimates = c(output$estimates, coefficients.df$`L-RESI`,
-                         coefficients.df[,"CS-RESI"])
-    names.est = c(names.est, rep(rownames(coefficients.df), 2))
     names(output$estimates) = names.est
   }
 
@@ -747,7 +751,7 @@ resi_pe.glmgee <- function(model.full, model.reduced = NULL, data, anova = TRUE,
 
 #' @describeIn resi_pe RESI point estimation for gee object
 #' @export
-resi_pe.gee <- function(model.full, data, unbiased = TRUE, ...){
+resi_pe.gee <- function(model.full, data, unbiased = TRUE, cs = FALSE, ...){
   # sample size
   N = length(unique(model.full$id))
   # total num of observations
@@ -786,16 +790,18 @@ resi_pe.gee <- function(model.full, data, unbiased = TRUE, ...){
                                coefficients.tab[,'Robust z'],
                                row.names = rownames(coefficients.tab))
   colnames(coefficients.df) = c('Estimate', 'Std. Error', 'z value')
-  coefficients.df[,'L-RESI'] = z2S(coefficients.df[,'z value'], N, unbiased)
+  coefficients.df[,'RESI'] = z2S(coefficients.df[,'z value'], N, unbiased)
+  output$estimates = coefficients.df$RESI
+  names.est = rownames(coefficients.df)
 
-  # CS RESI
-  coefficients.tabcs = summary(mod_ind)$coefficients
-  z_cs = coefficients.tabcs[,'Robust z']
-  coefficients.df[,'CS-RESI'] = z2S(z_cs, N, unbiased)
+  if (cs) {
+    coefficients.tabcs = summary(mod_ind)$coefficients
+    coefficients.df[,'CS-RESI'] = z2S(coefficients.tabcs[,'Robust z'], N, unbiased)
+    output$estimates = c(output$estimates, coefficients.df[,"CS-RESI"])
+    names.est = c(names.est, rownames(coefficients.df))
+  }
 
   output$coefficients = coefficients.df
-  output$estimates = c(coefficients.df$`L-RESI`, coefficients.df[,"CS-RESI"])
-  names.est = rep(rownames(coefficients.df),2)
   names(output$estimates) = names.est
 
   output$naive.var = FALSE
@@ -803,9 +809,10 @@ resi_pe.gee <- function(model.full, data, unbiased = TRUE, ...){
   return(output)
 }
 
-## Mixed-model methods are defined in R/resi_pe_mixed.R. The preceding
-## L-/CS-RESI methods have been archived under deprecated/ and are excluded
-## from package builds.
+## Mixed-model methods are defined in R/resi_pe_mixed.R. Their L-/CS-RESI
+## output was replaced by a single RESI normalized by term-specific levels
+## (see the "Clustered data" section of ?resi); the earlier code is in git
+## history only.
 
 
 #' @describeIn resi_pe RESI point estimation for glmmTMB object - Gaussian only

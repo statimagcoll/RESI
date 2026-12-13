@@ -27,6 +27,7 @@
 #' @param ncpus See documentation for \link[boot]{boot}.
 #' @param long Logical, whether the data is longitudinal/clustered. By default, `FALSE`.
 #' @param clvar Character, the name of the cluster/id variable if data is clustered. By default, `NULL`.
+#' @param cs Logical; for GEE models (`geeglm`, `glmgee`, `gee`), also report the cross-sectional RESI (`CS-RESI`) and its bootstrap CI (`CS` columns). By default, `FALSE`. See the Clustered data section.
 #' @param ... Ignored.
 #' @importFrom aod wald.test
 #' @importFrom boot boot
@@ -60,6 +61,22 @@
 #' while its CIs keep nominal coverage. If the point estimate matters most, use
 #' `resi.vcovfunc = stats::vcov` (model-based) or `resi.vcov.args = list(type = "CR2")`
 #' (about half the bias, but CIs undercover slightly).
+#' @section Clustered data:
+#' For clustered data, the RESI is scaled by the number of independent units.
+#' For GEE models (\link[geepack]{geeglm}, \link[glmtoolbox]{glmgee}, \code{gee::gee}), the
+#' `RESI` column is scaled by the number of clusters (the `id` variable). It is the
+#' effect size per cluster and equals the mixed-model RESI at `level = 1` when
+#' the clusters are the same. For mixed models (`lmerMod`, `lme`), each term is
+#' scaled by a term-specific count: terms that are constant within the outermost
+#' cluster use the number of clusters, and other terms use the number of units at
+#' `level`.
+#'
+#' Earlier versions reported a longitudinal (L-RESI) and a cross-sectional
+#' (CS-RESI) effect size for GEE and mixed models. These were replaced by this
+#' level-based scaling. The `RESI` column for GEE is the former L-RESI. The
+#' CS-RESI targets a different quantity: the effect size in a hypothetical study
+#' with one random measurement per cluster. It is not a choice of `level`. It is
+#' available for GEE models with `cs = TRUE`.
 #' @details The RESI, denoted as S, is applicable across many model types. It is a unitless
 #' index and can be easily be compared across models. The RESI can also be
 #' converted to Cohen's \emph{d} (\code{\link{S2d}}) under  model homoskedasticity.
@@ -82,11 +99,6 @@
 #' is always greater than or equal to 0. The type of statistic
 #' used is listed with the output. See \code{\link{f2S}}, \code{\link{chisq2S}},
 #' \code{\link{t2S}}, and \code{\link{z2S}} for more details on the formulas.
-#'
-#' For GEE (\link[geepack]{geeglm}, \link[glmtoolbox]{glmgee}) models, a longitudinal RESI (L-RESI) and a cross-sectional,
-#' per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
-#' specified clustering into account, while the cross-sectional RESI is designed to
-#' estimate the effect size if a random observation for each participant were collected cross-sectionally.
 #'
 #' For most \code{lm} and \code{nls} model types, there is a Bayesian bootstrap
 #' option available as an alternative to the default, standard non-parametric
@@ -380,54 +392,45 @@ resi.default = function(model.full, model.reduced = NULL, data, anova = TRUE,
       output$anova[1:nrow(CIs), paste(alpha.order*100, "%", sep="")] = CIs
     }
   } else {
-    r = 1
+    # Clustered (GEE) fits: estimates are ordered overall, coefficient RESI,
+    # [coefficient CS-RESI], ANOVA RESI, [ANOVA CS-RESI].
+    boot_ci <- function(cols) {
+      b <- boot.results[, cols, drop = FALSE]
+      t(apply(b, 2, quantile, probs = alpha.order, na.rm = TRUE))
+    }
+    ci_names <- paste(alpha.order*100, "%", sep="")
+    # Place each CI next to its estimate: RESI, CI, CS-RESI, CS CI.
+    order_cols <- function(tab) {
+      lead <- setdiff(colnames(tab), c("RESI", ci_names, "CS-RESI", paste("CS", ci_names)))
+      out <- tab[, intersect(c(lead, "RESI", ci_names, "CS-RESI", paste("CS", ci_names)),
+                             colnames(tab)), drop = FALSE]
+      attr(out, "heading") <- attr(tab, "heading")
+      class(out) <- class(tab)
+      out
+    }
+    r = 0
     if (!is.null(output$overall)){
-      # L-RESI for geeglm model overall Wald test
-      output$overall[nrow(output$overall),paste("L ",alpha.order*100, "%", sep="")] =
-        quantile(boot.results[,1], probs = alpha.order, na.rm = TRUE)
-      r = 2
+      output$overall[nrow(output$overall), ci_names] = boot_ci(1)
+      r = 1
     }
-    # L-RESI and CS-RESI for longitudinal models
-    if (coefficients){
-      lco = boot.results[,r:(nrow(output$coefficients) + r -1)]
-      if (is.null(dim(lco))){
-        lCIs = quantile(lco, probs = alpha.order, na.rm = TRUE)
-      } else{
-        lCIs = apply(lco, 2,  quantile,
-                     probs = alpha.order, na.rm = TRUE)
+    if (coefficients && !is.null(output$coefficients)){
+      p = nrow(output$coefficients)
+      output$coefficients[, ci_names] = boot_ci(r + seq_len(p))
+      r = r + p
+      if ("CS-RESI" %in% colnames(output$coefficients)){
+        output$coefficients[, paste("CS", ci_names)] = boot_ci(r + seq_len(p))
+        r = r + p
       }
-      lCIs = t(lCIs)
-      output$coefficients[1:nrow(lCIs), paste("L ",alpha.order*100, "%", sep="")] = lCIs
-      cco = boot.results[,(nrow(output$coefficients)+r):(2*nrow(output$coefficients) + r - 1)]
-      if (is.null(dim(cco))){
-        cCIs = quantile(cco, probs = alpha.order, na.rm = TRUE)
-      } else{
-        cCIs = apply(cco, 2,  quantile, probs = alpha.order, na.rm = TRUE)
-      }
-      cCIs = t(cCIs)
-      output$coefficients[1:nrow(cCIs), paste("CS ",alpha.order*100, "%", sep="")] = cCIs
+      output$coefficients = order_cols(output$coefficients)
     }
-
-    if (anova){
-      lan = boot.results[,(ncol(boot.results)-
-                             2*length(rownames(output$anova))+1):
-                           (ncol(boot.results)-length(rownames(output$anova)))]
-      if (is.null(dim(lan))){
-        lCIs = quantile(lan, probs = alpha.order, na.rm = TRUE)
-      } else{
-        lCIs = apply(lan, 2,  quantile, probs = alpha.order, na.rm = TRUE)
+    if (anova && !is.null(output$anova)){
+      q = nrow(output$anova)
+      output$anova[, ci_names] = boot_ci(r + seq_len(q))
+      r = r + q
+      if ("CS-RESI" %in% colnames(output$anova)){
+        output$anova[, paste("CS", ci_names)] = boot_ci(r + seq_len(q))
       }
-      lCIs = t(lCIs)
-      output$anova[1:nrow(lCIs), paste("L ", alpha.order*100, "%", sep="")] = lCIs
-      can = boot.results[,(ncol(boot.results)-length(rownames(output$anova))+1):
-                           ncol(boot.results)]
-      if (is.null(dim(can))){
-        cCIs = quantile(can, probs = alpha.order, na.rm = TRUE)
-      } else{
-        cCIs = apply(can, 2,  quantile, probs = alpha.order, na.rm = TRUE)
-      }
-      cCIs = t(cCIs)
-      output$anova[1:nrow(cCIs), paste("CS ", alpha.order*100, "%", sep="")] = cCIs
+      output$anova = order_cols(output$anova)
     }
   }
 
@@ -668,7 +671,7 @@ resi.geeglm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                         coefficients = TRUE, overall = TRUE, nboot = 1000,
                         alpha = 0.05, store.boot = FALSE,
                         unbiased = TRUE, parallel = c("no", "multicore", "snow"),
-                        ncpus = getOption("boot.ncpus", 1L), ...){
+                        ncpus = getOption("boot.ncpus", 1L), cs = FALSE, ...){
   dots = list(...)
   if ("boot.method" %in% names(dots)){
     stop("\nOnly nonparametric bootstrap supported for model type")
@@ -700,7 +703,8 @@ resi.geeglm = function(model.full, model.reduced = NULL, data, anova = TRUE,
                         store.boot = TRUE,
                         unbiased = unbiased, alpha = alpha,
                         parallel = parallel, ncpus = ncpus, boot.method = "nonparam",
-                        cluster = TRUE, clvar = id_var, mod.dat = data, long = TRUE, ...)
+                        cluster = TRUE, clvar = id_var, mod.dat = data, long = TRUE,
+                        cs = cs, ...)
 
   # number of bootstrap replicates with failed updating
   output$nfail = length(which(is.na(output$boot.results$t[,1])))
@@ -721,7 +725,7 @@ resi.glmgee = function(model.full, model.reduced = NULL, data, anova = FALSE,
                                      coefficients = TRUE, overall = TRUE, nboot = 1000,
                                      alpha = 0.05, store.boot = FALSE,
                                      unbiased = TRUE, parallel = c("no", "multicore", "snow"),
-                                     ncpus = getOption("boot.ncpus", 1L), ...){
+                                     ncpus = getOption("boot.ncpus", 1L), cs = FALSE, ...){
   # Capture the call to my_function
   call <- match.call()
 
@@ -745,7 +749,7 @@ resi.glmgee = function(model.full, model.reduced = NULL, data, anova = FALSE,
 resi.gee = function(model.full, data, nboot = 1000, alpha = 0.05,
                      store.boot = FALSE, unbiased = TRUE,
                      parallel = c("no", "multicore", "snow"),
-                     ncpus = getOption("boot.ncpus", 1L), ...){
+                     ncpus = getOption("boot.ncpus", 1L), cs = FALSE, ...){
   dots = list(...)
   if ("boot.method" %in% names(dots)){
     stop("\nOnly nonparametric bootstrap supported for model type")
@@ -766,7 +770,7 @@ resi.gee = function(model.full, data, nboot = 1000, alpha = 0.05,
                         unbiased = unbiased, alpha = alpha, parallel = parallel,
                         ncpus = ncpus, boot.method = "nonparam", cluster = TRUE,
                         clvar = id_var, mod.dat = data, skip.red = TRUE, long = TRUE,
-                        overall = FALSE, ...)
+                        overall = FALSE, cs = cs, ...)
 
   # number of bootstrap replicates with failed updating
   output$nfail = length(which(is.na(output$boot.results$t[,1])))
