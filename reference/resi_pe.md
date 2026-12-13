@@ -27,6 +27,8 @@ resi_pe(
   vcov.args = list(),
   unbiased = TRUE,
   waldtype = 0,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
 
@@ -43,6 +45,8 @@ resi_pe(
   vcov.args = list(),
   unbiased = TRUE,
   waldtype = 0,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
 
@@ -213,6 +217,8 @@ resi_pe(
   level = NULL,
   cluster = NULL,
   include_level = TRUE,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
 
@@ -228,19 +234,23 @@ resi_pe(
   level = NULL,
   cluster = NULL,
   include_level = TRUE,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
   ...
 )
-
-# S3 method for class 'emmGrid'
-resi_pe(object, model, N = NULL, unbiased = TRUE, ...)
 
 # S3 method for class 'gam'
 resi_pe(
   model.full,
-  data,
+  data = NULL,
   anova = TRUE,
   coefficients = TRUE,
   unbiased = TRUE,
+  vcovfunc = stats::vcov,
+  vcov.args = list(),
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  .lm_resi = NULL,
   ...
 )
 ```
@@ -283,9 +293,10 @@ resi_pe(
 
 - vcovfunc:
 
-  The variance estimator function for constructing the Wald test
-  statistic. By default, sandwich::vcovHC (the robust (sandwich)
-  variance estimator).
+  Covariance estimator for the reported tests. By default,
+  sandwich::vcovHC (HC3). The RESI columns use \`resi.vcovfunc\`; see
+  the Covariance estimators section of
+  [`resi`](https://statimagcoll.github.io/RESI/reference/resi.md).
 
 - Anova.args:
 
@@ -305,6 +316,19 @@ resi_pe(
   Numeric, indicates which function to use for overall Wald test. 0
   (default) = lmtest::waldtest Chi-square, 1 = lmtest::waldtest F, 2 =
   aod::wald.test
+
+- resi.vcovfunc:
+
+  Covariance estimator for the RESI point estimate. By default
+  (\`NULL\`), HC0 when \`vcovfunc\` is sandwich::vcovHC, otherwise
+  \`vcovfunc\`. See
+  [`resi`](https://statimagcoll.github.io/RESI/reference/resi.md).
+
+- resi.vcov.args:
+
+  List, arguments for the RESI covariance estimator; by default
+  (\`NULL\`) derived from \`vcov.args\`. See
+  [`resi`](https://statimagcoll.github.io/RESI/reference/resi.md).
 
 - object:
 
@@ -363,6 +387,10 @@ resi_pe(
   is the share varying within the innermost group. Values are \`NA\` for
   the intercept and for non-nested grouping factors.
 
+- .lm_resi:
+
+  Internal: precomputed fixed-basis RESI tables.
+
 ## Value
 
 Returns a list containing RESI point estimates
@@ -408,25 +436,26 @@ longitudinal RESI takes the specified clustering into account, while the
 cross-sectional RESI is estimated using a model where each measurement
 is its own cluster.
 
-For `gam` and `bam` models, the RESI is computed from the Wald
-statistics reported by
-[`mgcv::summary.gam`](https://rdrr.io/pkg/mgcv/man/summary.gam.html).
-These use the Bayesian posterior covariance `Vp`, so `vcovfunc` is not
-used. Parametric coefficients use
-[`t2S`](https://statimagcoll.github.io/RESI/reference/t2S.md) (or
-[`z2S`](https://statimagcoll.github.io/RESI/reference/z2S.md) when the
-scale parameter is known). Smooth terms use
-[`f2S`](https://statimagcoll.github.io/RESI/reference/f2S.md) with the
-reference degrees of freedom `Ref.df` and the residual degrees of
-freedom `n - sum(edf)` (or
-[`chisq2S`](https://statimagcoll.github.io/RESI/reference/chisq2S.md)
-when the scale is known). The smooth-term RESI estimates the RESI of the
-population smooth function (net of the other terms); when that function
-is well represented by the basis, it does not depend on the basis size
-or the penalty. Penalized terms without an unpenalized null space
-(`bs = "re"`, shrinkage bases, or `select = TRUE`) are tested by mgcv
-with a different statistic, so their RESI is `NA`. The overall test is
-not computed for these models.
+For `gam` and `bam` models, the tests (standard errors, statistics,
+p-values) are those of
+[`mgcv::summary.gam`](https://rdrr.io/pkg/mgcv/man/summary.gam.html)
+with the covariance from `vcovfunc` (default: model-based `Vp`; e.g.
+`function(object) stats::vcov(object, sandwich = TRUE)`). The RESI
+targets the fixed-basis projection of the population smooth functions,
+net of the other terms (T2(k)), and is estimated as for `lm`/`glm` from
+the unpenalized refit on the same basis: an `lm` (Gaussian, identity
+link) or `glm` on the model-matrix columns, one term per parametric term
+and per smooth. `resi.vcovfunc`/`resi.vcov.args` are applied to this
+refit (default HC0
+[vcovHC](https://zeileis.codeberg.page/sandwich/reference/vcovHC.html)).
+Fits with extended families, prior weights or offsets, or a
+rank-deficient refit, use the RESI of the `summary.gam` statistics
+instead ([`t2S`](https://statimagcoll.github.io/RESI/reference/t2S.md)/
+[`z2S`](https://statimagcoll.github.io/RESI/reference/z2S.md);
+[`f2S`](https://statimagcoll.github.io/RESI/reference/f2S.md)/[`chisq2S`](https://statimagcoll.github.io/RESI/reference/chisq2S.md)
+with `Ref.df`), with a warning. Penalized terms without an unpenalized
+null space (`bs = "re"`, shrinkage bases, or `select = TRUE`) have RESI
+`NA`. The overall test is not computed for these models.
 
 ## Methods (by class)
 
@@ -496,32 +525,32 @@ resi_pe(mod)
 #> 
 #> Coefficient Table 
 #>                       Estimate Std. Error t value Pr(>|t|)    RESI
-#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0673
-#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0267
-#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0334
+#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0679
+#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0269
+#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0337
 #> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025
-#> age                   220.3325    40.2091  5.4797   0.0000  0.1497
-#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1523
-#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0584
-#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0167
-#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0361
-#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0150
+#> age                   220.3325    40.2091  5.4797   0.0000  0.1512
+#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1537
+#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0588
+#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0168
+#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0364
+#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0151
 #> 
 #> 
 #> Analysis of Deviance Table (Type II tests)
 #> 
 #> Response: charges
 #>            Df        F Pr(>F)   RESI
-#> region      3   1.5959 0.1886 0.0365
-#> age         1 117.7046 0.0000 0.2951
-#> bmi         1  31.0708 0.0000 0.1498
-#> sex         1   4.5624 0.0329 0.0515
-#> region:age  3   1.1167 0.3412 0.0161
+#> region      3   1.5959 0.1886 0.0373
+#> age         1 117.7046 0.0000 0.2980
+#> bmi         1  31.0708 0.0000 0.1512
+#> sex         1   4.5624 0.0329 0.0521
+#> region:age  3   1.1167 0.3412 0.0175
 #> 
 #> Overall RESI comparing model to intercept-only model:
 #> 
 #>   Res.Df Df       F Pr(>F)   RESI
-#> 1   1328  9 20.2486      0 0.3595
+#> 1   1328  9 20.2486      0 0.3631
 #> 
 #> Notes:
 #> 1. The RESI was calculated using a robust covariance estimator.
@@ -537,15 +566,15 @@ resi_pe(mod, unbiased = FALSE)
 #> 
 #> Coefficient Table 
 #>                       Estimate Std. Error t value Pr(>|t|)    RESI
-#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0615
+#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0622
 #> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289  0.0000
-#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0192
+#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0197
 #> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281  0.0000
-#> age                   220.3325    40.2091  5.4797   0.0000  0.1472
-#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1498
-#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0515
+#> age                   220.3325    40.2091  5.4797   0.0000  0.1487
+#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1512
+#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0521
 #> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0000
-#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0235
+#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0241
 #> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840  0.0000
 #> 
 #> 
@@ -553,16 +582,16 @@ resi_pe(mod, unbiased = FALSE)
 #> 
 #> Response: charges
 #>            Df        F Pr(>F)   RESI
-#> region      3   1.5959 0.1886 0.0365
-#> age         1 117.7046 0.0000 0.2951
-#> bmi         1  31.0708 0.0000 0.1498
-#> sex         1   4.5624 0.0329 0.0515
-#> region:age  3   1.1167 0.3412 0.0161
+#> region      3   1.5959 0.1886 0.0373
+#> age         1 117.7046 0.0000 0.2980
+#> bmi         1  31.0708 0.0000 0.1512
+#> sex         1   4.5624 0.0329 0.0521
+#> region:age  3   1.1167 0.3412 0.0175
 #> 
 #> Overall RESI comparing model to intercept-only model:
 #> 
 #>   Res.Df Df       F Pr(>F)   RESI
-#> 1   1328  9 20.2486      0 0.3595
+#> 1   1328  9 20.2486      0 0.3631
 #> 
 #> Notes:
 #> 1. The RESI was calculated using a robust covariance estimator.

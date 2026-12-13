@@ -34,6 +34,9 @@ resi(
   long = FALSE,
   clvar = NULL,
   ci.method = c("boot", "qf", "cf", "normal"),
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 
@@ -55,6 +58,9 @@ resi(
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
   ci.method = "qf",
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 
@@ -77,6 +83,9 @@ resi(
   parallel = c("no", "multicore", "snow"),
   ncpus = getOption("boot.ncpus", 1L),
   ci.method = "qf",
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
   ...
 )
 
@@ -276,6 +285,7 @@ resi(
   vcov.args = list(),
   ci.method = c("normal", "qf", "cf", "none"),
   ci.design = TRUE,
+  ci.vcov.type = c("CR2", "CR0"),
   ...
 )
 
@@ -289,6 +299,7 @@ resi(
   vcov.args = list(),
   ci.method = c("normal", "qf", "cf", "none"),
   ci.design = TRUE,
+  ci.vcov.type = c("CR2", "CR0"),
   ...
 )
 
@@ -304,7 +315,20 @@ resi(
 )
 
 # S3 method for class 'gam'
-resi(model.full, ...)
+resi(
+  model.full,
+  alpha = 0.05,
+  anova = TRUE,
+  coefficients = TRUE,
+  vcovfunc = stats::vcov,
+  vcov.args = list(),
+  ci.method = c("qf", "normal", "cf", "none"),
+  unbiased = TRUE,
+  resi.vcovfunc = NULL,
+  resi.vcov.args = NULL,
+  ci.vcov.type = "HC3",
+  ...
+)
 ```
 
 ## Arguments
@@ -355,10 +379,10 @@ resi(model.full, ...)
 
 - vcovfunc:
 
-  The variance estimator function for constructing the Wald test
-  statistic. By default,
+  Covariance estimator for the reported tests (standard errors, test
+  statistics, p-values). By default,
   [vcovHC](https://zeileis.codeberg.page/sandwich/reference/vcovHC.html)
-  (the robust (sandwich) variance estimator).
+  (HC3). See the Covariance estimators section.
 
 - alpha:
 
@@ -408,6 +432,32 @@ resi(model.full, ...)
   for lm and glm), \`"normal"\` (normal approximation), or \`"cf"\`
   (Cornish-Fisher inversion). See \`resi_pe_asymptotic\` for details on
   the asymptotic methods.
+
+- resi.vcovfunc:
+
+  Covariance estimator defining the RESI point estimate. By default
+  (\`NULL\`), the unadjusted version of \`vcovfunc\`: HC0 for
+  [vcovHC](https://zeileis.codeberg.page/sandwich/reference/vcovHC.html),
+  CR0 for
+  [vcovCR](http://jepusto.github.io/clubSandwich/reference/vcovCR.md),
+  otherwise \`vcovfunc\` itself. See the Covariance estimators section.
+
+- resi.vcov.args:
+
+  List, additional arguments to be passed to the RESI covariance
+  estimator. By default (\`NULL\`), derived from \`vcov.args\` as
+  described for \`resi.vcovfunc\`; if supplied, it replaces them (e.g.
+  \`list(type = "HC3")\` reproduces the RESI estimates of earlier
+  package versions).
+
+- ci.vcov.type:
+
+  Character, small-sample adjustment of the residuals (lm, glm: HC type,
+  default \`"HC3"\`, see
+  [`resi_pe_asymptotic`](https://statimagcoll.github.io/RESI/reference/resi_pe_asymptotic.md))
+  or cluster scores (\`lmerMod\`, \`lme\`: \`"CR2"\` (default) or
+  \`"CR0"\`) used to estimate the variance of the RESI estimate for
+  asymptotic confidence intervals.
 
 - ci.design:
 
@@ -518,22 +568,63 @@ by the model and then try rerunning `resi`.
   cluster. CIs use cluster-level influence functions (\`ci.method\` one
   of \`"normal"\`, \`"qf"\`, \`"cf"\`; coefficients get the signed
   normal CI for \`"qf"\`). Use \`vcovfunc = stats::vcov\` for
-  model-based or \`clubSandwich::vcovCR\` (e.g. \`vcov.args = list(type
-  = "CR2")\`) for cluster-robust intervals; cluster-robust intervals use
-  t / F references with g - 1 denominator degrees of freedom (g = number
-  of clusters). \`ci.design = TRUE\` (default) treats the cluster
-  covariate profiles as sampled; \`FALSE\` gives intervals conditional
-  on the observed design. \`ci.method = "none"\` returns point estimates
-  only. ANOVA CIs are for the joint Wald test of each term's columns
-  (Type II without interactions).
+  model-based or \`clubSandwich::vcovCR\` (default) for cluster-robust
+  intervals. Cluster-robust RESI estimates use CR0 and their CIs use
+  CR2-adjusted cluster scores (\`ci.vcov.type\`) with t / F references
+  with g - 1 denominator degrees of freedom (g = number of clusters);
+  see the Covariance estimators section. \`ci.design = TRUE\` (default)
+  treats the cluster covariate profiles as sampled; \`FALSE\` gives
+  intervals conditional on the observed design. \`ci.method = "none"\`
+  returns point estimates only. ANOVA CIs are for the joint Wald test of
+  each term's columns (Type II without interactions).
 
 - `resi(glmmTMB)`: RESI point and interval estimation for glmmTMB
   models - Gaussian only
 
-- `resi(gam)`: RESI point estimates for generalized additive models.
-  Confidence intervals are not yet available for `gam` and `bam` fits;
-  use
-  [`resi_pe`](https://statimagcoll.github.io/RESI/reference/resi_pe.md).
+- `resi(gam)`: RESI point and asymptotic interval estimation for
+  generalized additive models
+  ([`mgcv::gam`](https://rdrr.io/pkg/mgcv/man/gam.html) and
+  [`mgcv::bam`](https://rdrr.io/pkg/mgcv/man/bam.html)). Tests come from
+  [`mgcv::summary.gam`](https://rdrr.io/pkg/mgcv/man/summary.gam.html)
+  with `vcovfunc` (default model-based `Vp`). The RESI and its CI come
+  from the fixed-basis refit described in
+  [`resi_pe`](https://statimagcoll.github.io/RESI/reference/resi_pe.md),
+  with the lm/glm covariance roles (`resi.vcovfunc`, `resi.vcov.args`:
+  HC0 by default; `ci.vcov.type`: HC3 by default) and `ci.method`
+  `"qf"`, `"normal"` or `"cf"` as in
+  [`resi_pe_asymptotic`](https://statimagcoll.github.io/RESI/reference/resi_pe_asymptotic.md).
+  `gam` and `bam` fits with the same smooths give the same RESI, but
+  `bam` parameterizes each smooth's basis differently; the `"normal"` CI
+  is invariant to this, while multi-df `"qf"` bounds can differ slightly
+  (by about 0.01 or less in our checks).
+
+## Covariance estimators
+
+The covariance plays three roles, each with its own argument:
+
+|  |  |  |
+|----|----|----|
+| **Role** | **Argument** | **Default: lm, glm; lmerMod, lme** |
+| Tests: standard errors, test statistics, p-values | \`vcovfunc\`, \`vcov.args\` | HC3; CR3 ([vcovCR](http://jepusto.github.io/clubSandwich/reference/vcovCR.md)) |
+| RESI point estimate | \`resi.vcovfunc\`, \`resi.vcov.args\` | unadjusted \`vcovfunc\`: HC0; CR0 |
+| Variance of the RESI estimate (asymptotic CIs) | \`ci.vcov.type\` | \`"HC3"\`; \`"CR2"\` |
+
+HC3 (CR2/CR3 for clustered fits) is preferred for uncertainty (tests and
+CIs) because it corrects the finite-sample downward bias of the sandwich
+at high-leverage points or clusters. The RESI, however, is a parameter
+defined by the population (unadjusted) sandwich; the small-sample
+inflation makes the point estimate biased low, so the RESI uses HC0
+(CR0). The CI is centered at this estimate. As a result, the RESI column
+is not a transformation of the reported test statistic when the two
+covariances differ. With \`vcovfunc = stats::vcov\`, the RESI is
+model-based as well. Bootstrap CIs resample the RESI point estimate. For
+glm in small samples (about n \<= 100) with quasi-separation, the HC0
+point estimate can be very large and unstable; check the fit, or use
+\`resi.vcov.args = list(type = "HC3")\`. For mixed models with few
+clusters (about 15), the CR0 RESI estimate is biased upward (about +25
+while its CIs keep nominal coverage. If the point estimate matters most,
+use \`resi.vcovfunc = stats::vcov\` (model-based) or \`resi.vcov.args =
+list(type = "CR2")\` (about half the bias, but CIs undercover slightly).
 
 ## References
 
@@ -579,43 +670,43 @@ resi_obj
 #> 
 #> Coefficient Table 
 #>                       Estimate Std. Error t value Pr(>|t|)    RESI    2.5%
-#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0673 -0.1203
-#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0267 -0.0804
-#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0334 -0.0870
-#> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025 -0.0560
-#> age                   220.3325    40.2091  5.4797   0.0000  0.1497  0.0924
-#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1523  0.1067
-#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0584  0.0047
-#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0167 -0.0369
-#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0361 -0.0175
-#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0150 -0.0688
+#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0679 -0.1213
+#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0269 -0.0810
+#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0337 -0.0877
+#> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025 -0.0566
+#> age                   220.3325    40.2091  5.4797   0.0000  0.1512  0.0929
+#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1537  0.1085
+#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0588  0.0047
+#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0168 -0.0373
+#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0364 -0.0177
+#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0151 -0.0695
 #>                       97.5%
-#> (Intercept)         -0.0144
-#> regionnorthwest      0.0270
-#> regionsoutheast      0.0201
-#> regionsouthwest      0.0511
-#> age                  0.2072
-#> bmi                  0.1980
-#> sexmale              0.1121
-#> regionnorthwest:age  0.0703
-#> regionsoutheast:age  0.0898
-#> regionsouthwest:age  0.0389
+#> (Intercept)         -0.0146
+#> regionnorthwest      0.0271
+#> regionsoutheast      0.0202
+#> regionsouthwest      0.0516
+#> age                  0.2097
+#> bmi                  0.1990
+#> sexmale              0.1130
+#> regionnorthwest:age  0.0709
+#> regionsoutheast:age  0.0906
+#> regionsouthwest:age  0.0392
 #> 
 #> 
 #> Analysis of Deviance Table (Type II tests)
 #> 
 #> Response: charges
 #>            Df        F Pr(>F)   RESI   2.5%  97.5%
-#> region      3   1.5959 0.1886 0.0365 0.0000 0.1048
-#> age         1 117.7046 0.0000 0.2951 0.2384 0.3548
-#> bmi         1  31.0708 0.0000 0.1498 0.1067 0.1980
-#> sex         1   4.5624 0.0329 0.0515 0.0000 0.1121
-#> region:age  3   1.1167 0.3412 0.0161 0.0000 0.0928
+#> region      3   1.5959 0.1886 0.0373 0.0000 0.1057
+#> age         1 117.7046 0.0000 0.2980 0.2405 0.3586
+#> bmi         1  31.0708 0.0000 0.1512 0.1085 0.1990
+#> sex         1   4.5624 0.0329 0.0521 0.0000 0.1130
+#> region:age  3   1.1167 0.3412 0.0175 0.0000 0.0936
 #> 
 #> Overall RESI comparing model to intercept-only model:
 #> 
 #>   Res.Df Df       F Pr(>F)   RESI
-#> 1   1328  9 20.2486      0 0.3595
+#> 1   1328  9 20.2486      0 0.3631
 #> 
 #> Notes:
 #> 1. The RESI was calculated using a robust covariance estimator.
@@ -640,43 +731,43 @@ resi(model.full = mod, model.reduced = mod_red, nboot = 10)
 #> 
 #> Coefficient Table 
 #>                       Estimate Std. Error t value Pr(>|t|)    RESI    2.5%
-#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0673 -0.1203
-#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0267 -0.0804
-#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0334 -0.0870
-#> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025 -0.0560
-#> age                   220.3325    40.2091  5.4797   0.0000  0.1497  0.0924
-#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1523  0.1067
-#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0584  0.0047
-#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0167 -0.0369
-#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0361 -0.0175
-#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0150 -0.0688
+#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0679 -0.1213
+#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0269 -0.0810
+#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0337 -0.0877
+#> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025 -0.0566
+#> age                   220.3325    40.2091  5.4797   0.0000  0.1512  0.0929
+#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1537  0.1085
+#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0588  0.0047
+#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0168 -0.0373
+#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0364 -0.0177
+#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0151 -0.0695
 #>                       97.5%
-#> (Intercept)         -0.0144
-#> regionnorthwest      0.0270
-#> regionsoutheast      0.0201
-#> regionsouthwest      0.0511
-#> age                  0.2072
-#> bmi                  0.1980
-#> sexmale              0.1121
-#> regionnorthwest:age  0.0703
-#> regionsoutheast:age  0.0898
-#> regionsouthwest:age  0.0389
+#> (Intercept)         -0.0146
+#> regionnorthwest      0.0271
+#> regionsoutheast      0.0202
+#> regionsouthwest      0.0516
+#> age                  0.2097
+#> bmi                  0.1990
+#> sexmale              0.1130
+#> regionnorthwest:age  0.0709
+#> regionsoutheast:age  0.0906
+#> regionsouthwest:age  0.0392
 #> 
 #> 
 #> Analysis of Deviance Table (Type II tests)
 #> 
 #> Response: charges
 #>            Df        F Pr(>F)   RESI   2.5%  97.5%
-#> region      3   1.5959 0.1886 0.0365 0.0000 0.1048
-#> age         1 117.7046 0.0000 0.2951 0.2384 0.3548
-#> bmi         1  31.0708 0.0000 0.1498 0.1067 0.1980
-#> sex         1   4.5624 0.0329 0.0515 0.0000 0.1121
-#> region:age  3   1.1167 0.3412 0.0161 0.0000 0.0928
+#> region      3   1.5959 0.1886 0.0373 0.0000 0.1057
+#> age         1 117.7046 0.0000 0.2980 0.2405 0.3586
+#> bmi         1  31.0708 0.0000 0.1512 0.1085 0.1990
+#> sex         1   4.5624 0.0329 0.0521 0.0000 0.1130
+#> region:age  3   1.1167 0.3412 0.0175 0.0000 0.0936
 #> 
 #> Overall RESI comparing full model to reduced model:
 #> 
 #>   Res.Df Df       F Pr(>F)   RESI
-#> 1   1328  8 15.9113      0 0.2983
+#> 1   1328  8 15.9113      0 0.3014
 #> 
 #> Notes:
 #> 1. The RESI was calculated using a robust covariance estimator.
@@ -692,34 +783,34 @@ summary(resi_obj, alpha = c(0.01, 0.1))
 #> 
 #> Coefficient Table 
 #>                       Estimate Std. Error t value Pr(>|t|)    RESI    0.5%
-#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0673 -0.1369
-#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0267 -0.0973
-#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0334 -0.1038
-#> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025 -0.0729
-#> age                   220.3325    40.2091  5.4797   0.0000  0.1497  0.0743
-#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1523  0.0924
-#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0584 -0.0122
-#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0167 -0.0538
-#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0361 -0.0344
-#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0150 -0.0858
+#> (Intercept)         -5359.4352  2175.9439 -2.4630   0.0139 -0.0679 -0.1381
+#> regionnorthwest     -2339.4433  2395.1507 -0.9767   0.3289 -0.0269 -0.0980
+#> regionsoutheast     -3230.8512  2643.1099 -1.2224   0.2218 -0.0337 -0.1046
+#> regionsouthwest      -232.4839  2574.2823 -0.0903   0.9281 -0.0025 -0.0736
+#> age                   220.3325    40.2091  5.4797   0.0000  0.1512  0.0745
+#> bmi                   323.7725    58.0849  5.5741   0.0000  0.1537  0.0943
+#> sexmale              1328.0215   621.7421  2.1360   0.0329  0.0588 -0.0123
+#> regionnorthwest:age    34.9040    57.2364  0.6098   0.5421  0.0168 -0.0543
+#> regionsoutheast:age    83.6359    63.3258  1.3207   0.1868  0.0364 -0.0347
+#> regionsouthwest:age   -33.6290    61.4065 -0.5476   0.5840 -0.0151 -0.0865
 #>                      99.5%      5%     95%
-#> (Intercept)         0.0022 -0.1118 -0.0229
-#> regionnorthwest     0.0439 -0.0718  0.0184
-#> regionsoutheast     0.0370 -0.0784  0.0115
-#> regionsouthwest     0.0679 -0.0474  0.0425
-#> age                 0.2253  0.1016  0.1980
-#> bmi                 0.2124  0.1141  0.1907
-#> sexmale             0.1290  0.0133  0.1035
-#> regionnorthwest:age 0.0871 -0.0283  0.0617
-#> regionsoutheast:age 0.1066 -0.0089  0.0811
-#> regionsouthwest:age 0.0558 -0.0602  0.0302
+#> (Intercept)         0.0021 -0.1127 -0.0232
+#> regionnorthwest     0.0441 -0.0723  0.0184
+#> regionsoutheast     0.0372 -0.0790  0.0115
+#> regionsouthwest     0.0686 -0.0479  0.0429
+#> age                 0.2281  0.1022  0.2003
+#> bmi                 0.2132  0.1158  0.1918
+#> sexmale             0.1300  0.0134  0.1043
+#> regionnorthwest:age 0.0879 -0.0286  0.0622
+#> regionsoutheast:age 0.1076 -0.0090  0.0819
+#> regionsouthwest:age 0.0563 -0.0607  0.0305
 car::Anova(resi_obj, alpha = c(0.01, 0.1))
 #>            Df        F  Pr(>F)     RESI     0.5%   99.5%       5%     95%
-#> region      3   1.5959 0.18856 0.036480 0.000000 0.12289 0.000000 0.09552
-#> age         1 117.7046 0.00000 0.295111 0.220069 0.37313 0.247731 0.34547
-#> bmi         1  31.0708 0.00000 0.149798 0.092383 0.21239 0.114071 0.19071
-#> sex         1   4.5624 0.03286 0.051549 0.000000 0.12902 0.011851 0.10349
-#> region:age  3   1.1167 0.34115 0.016056 0.000000 0.11090 0.000000 0.08339
+#> region      3   1.5959 0.18856 0.037299 0.000000 0.12391 0.000000 0.09632
+#> age         1 117.7046 0.00000 0.298040 0.221910 0.37712 0.249961 0.34907
+#> bmi         1  31.0708 0.00000 0.151211 0.094314 0.21324 0.115806 0.19175
+#> sex         1   4.5624 0.03286 0.052051 0.000000 0.13000 0.011939 0.10428
+#> region:age  3   1.1167 0.34115 0.017534 0.000000 0.11184 0.000000 0.08413
 
 # the result of resi, as well as the summary or Anova of a `resi` object can be plotted
 # if the resi object was created with the store.boot = `TRUE` option, any alpha
@@ -746,8 +837,8 @@ if(requireNamespace("splines")){
 #> 
 #> Response: smoker
 #>                          Df  Chisq Pr(>Chisq)     RESI 0.5%    99.5%
-#> splines::ns(age, df = 3)  3 1.4735    0.68841 0.000000    0 0.089509
-#> region                    3 7.2960    0.06304 0.056663    0 0.137583
+#> splines::ns(age, df = 3)  3 1.4735    0.68841 0.000000    0 0.089997
+#> region                    3 7.2960    0.06304 0.056663    0 0.138308
 
 
 ## RESI on a survival model with alternate Z2S

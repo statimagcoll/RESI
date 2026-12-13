@@ -58,10 +58,12 @@ either a normal approximation (Zhang et al., 2025) or a quadratic-form
 <span>  anova <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  alpha <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  ci.method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"qf"</span>, <span class="st">"normal"</span>, <span class="st">"cf"</span><span class="op">)</span>,</span>
-<span>  type <span class="op">=</span> <span class="st">"HC3"</span>,</span>
+<span>  ci.vcov.type <span class="op">=</span> <span class="st">"HC3"</span>,</span>
 <span>  unbiased <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  Anova.args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  vcov.args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  resi.vcovfunc <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  resi.vcov.args <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -79,8 +81,8 @@ either a normal approximation (Zhang et al., 2025) or a quadratic-form
 
 
 <dt id="arg-vcovfunc">vcovfunc<a class="anchor" aria-label="anchor" href="#arg-vcovfunc"></a></dt>
-<dd><p>Variance estimator for RESI point estimates. Default:
-<code><a href="https://zeileis.codeberg.page/sandwich/reference/vcovHC.html" class="external-link">sandwich::vcovHC</a></code>.</p></dd>
+<dd><p>Covariance estimator for the reported tests (standard
+errors and test statistics). Default <code><a href="https://zeileis.codeberg.page/sandwich/reference/vcovHC.html" class="external-link">sandwich::vcovHC</a></code> (HC3).</p></dd>
 
 
 <dt id="arg-coefficients">coefficients<a class="anchor" aria-label="anchor" href="#arg-coefficients"></a></dt>
@@ -101,10 +103,15 @@ either a normal approximation (Zhang et al., 2025) or a quadratic-form
 or <code>"cf"</code> (Cornish-Fisher test inversion).</p></dd>
 
 
-<dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>
-<dd><p>Character; HC type for the sandwich variance used in CI
-construction (controls tau_i weights in SigmaXw). Default <code>"HC3"</code>.
-Supported: <code>"HC0"</code>–<code>"HC5"</code>, <code>"const"</code>.</p></dd>
+<dt id="arg-ci-vcov-type">ci.vcov.type<a class="anchor" aria-label="anchor" href="#arg-ci-vcov-type"></a></dt>
+<dd><p>Character; HC leverage weighting used to estimate the
+variance of the RESI estimate (the CI covariance), independently of the
+point estimator. The per-observation influence contributions of the
+coefficients and of the sandwich meat are leverage-adjusted with these
+weights. The robust lm/glm influence function includes the dependence of
+the meat on the estimated coefficients, which is nonzero when the mean
+model is misspecified. Default <code>"HC3"</code>. Supported: <code>"HC0"</code>–<code>"HC5"</code>,
+<code>"const"</code>. (Formerly <code>type</code>, still accepted with a warning.)</p></dd>
 
 
 <dt id="arg-unbiased">unbiased<a class="anchor" aria-label="anchor" href="#arg-unbiased"></a></dt>
@@ -118,6 +125,16 @@ Supported: <code>"HC0"</code>–<code>"HC5"</code>, <code>"const"</code>.</p></d
 
 <dt id="arg-vcov-args">vcov.args<a class="anchor" aria-label="anchor" href="#arg-vcov-args"></a></dt>
 <dd><p>List; additional arguments passed to <code>vcovfunc</code>.</p></dd>
+
+
+<dt id="arg-resi-vcovfunc-resi-vcov-args">resi.vcovfunc, resi.vcov.args<a class="anchor" aria-label="anchor" href="#arg-resi-vcovfunc-resi-vcov-args"></a></dt>
+<dd><p>Covariance estimator for the RESI point
+estimate, and its arguments. Default <code>NULL</code>: HC0 when
+<code>vcovfunc</code> is <code><a href="https://zeileis.codeberg.page/sandwich/reference/vcovHC.html" class="external-link">sandwich::vcovHC</a></code>, otherwise <code>vcovfunc</code>.
+The interval is linearized at this estimator. Robust estimators are
+assumed to have sandwich form with the model's usual bread;
+<code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">stats::vcov</a></code> gives the parametric estimator. See the Covariance
+estimators section of <code><a href="resi.html">resi</a></code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
