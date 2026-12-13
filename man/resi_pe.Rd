@@ -173,6 +173,7 @@ resi_pe(...)
   coefficients = TRUE,
   overall = TRUE,
   unbiased = TRUE,
+  cs = FALSE,
   ...
 )
 
@@ -184,10 +185,11 @@ resi_pe(...)
   coefficients = TRUE,
   overall = TRUE,
   unbiased = TRUE,
+  cs = FALSE,
   ...
 )
 
-\method{resi_pe}{gee}(model.full, data, unbiased = TRUE, ...)
+\method{resi_pe}{gee}(model.full, data, unbiased = TRUE, cs = FALSE, ...)
 
 \method{resi_pe}{glmmTMB}(
   model.full,
@@ -275,6 +277,8 @@ resi_pe(...)
 
 \item{resi.vcov.args}{List, arguments for the RESI covariance estimator; by default (`NULL`) derived from `vcov.args`. See \code{\link{resi}}.}
 
+\item{cs}{Logical; for GEE models, also estimate the cross-sectional RESI (`CS-RESI`). By default, `FALSE`.}
+
 \item{object}{emmGrid object}
 
 \item{model}{model used to generate emmeans}
@@ -354,10 +358,9 @@ is always greater than or equal to 0. The type of statistic
 used is listed with the output. See \code{\link{f2S}}, \code{\link{chisq2S}},
 \code{\link{t2S}}, and \code{\link{z2S}} for more details on the formulas.
 
-For GEE (\code{geeglm}) models, a longitudinal RESI (L-RESI) and a cross-sectional,
-per-measurement RESI (CS-RESI) is estimated. The longitudinal RESI takes the
-specified clustering into account, while the cross-sectional RESI is estimated
-using a model where each measurement is its own cluster.
+For GEE models (\code{geeglm}, \code{glmgee}, \code{gee}), the RESI is scaled
+by the number of clusters. The cross-sectional RESI (CS-RESI) is added with
+`cs = TRUE`. See the Clustered data section of \code{\link{resi}}.
 
 For \code{gam} and \code{bam} models, the tests (standard errors,
 statistics, p-values) are those of \code{mgcv::summary.gam} with the

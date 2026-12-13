@@ -49,6 +49,7 @@ Imports:
     CompQuadForm,
     ggplot2,
     lmtest,
+    methods,
     nlme,
     parallel,
     sandwich,

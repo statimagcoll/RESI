@@ -62,31 +62,14 @@ summary.resi <- function(object, alpha = NULL, ...){
         }
         class(output) <- "summary_resi"
         return(output)
-      } else if (is.null(object$boot.results)) {
-        # No asymptotic recomputation possible and no stored bootstrap results.
-        stop(paste0(
-          "\nCannot compute CIs at a different alpha level. Either:\n",
-          "  (a) bootstrapping is not yet supported for this model type, or\n",
-          "  (b) resi() was not run with store.boot = TRUE.\n",
-          "Re-run resi() with the desired alpha value directly."
-        ))
       }
     }
-    if(is.null(object$boot.results)){
-      output$coefficients = object$coefficients[c(1:(which(colnames(object$coefficients)
-                                                           == "RESI")),
-                                                  which(colnames(object$coefficients)%in%
-                                                          c(paste(alpha/2*100, "%", sep=""),
-                                                            paste((1-alpha/2)*100, "%", sep=""))))]
-    }
-    else{
-      output$coefficients = object$coefficients[,1:(which(colnames(object$coefficients) == "RESI"))]
-      boot.results = object$boot.results$t
-      CIs = apply(boot.results[,2:(1+nrow(object$coefficients))], 2,
-                  quantile, probs = sort(c(alpha/2, 1-alpha/2)), na.rm = TRUE)
-      CIs = t(CIs)
-      output$coefficients[1:nrow(CIs), c(paste(alpha/2*100, "%", sep=""),
-                                         paste((1-rev(alpha)/2)*100, "%", sep=""))] = CIs
+    if (!is.null(object$boot.results)) {
+      output$coefficients <- .resi_boot_ci_table(object, "coefficients", alpha)
+    } else if (all(alpha %in% object$alpha)) {
+      output$coefficients <- .resi_select_ci_table(object$coefficients, alpha)
+    } else {
+      stop("Cannot compute CIs at a different alpha level without stored bootstrap results.")
     }
   }
   class(output) = c("summary_resi")

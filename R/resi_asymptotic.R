@@ -997,7 +997,7 @@
 #' @importFrom CompQuadForm imhof
 #' @importFrom car Anova
 #' @importFrom lmtest coeftest
-#' @importFrom stats coef hatvalues residuals fitted weights qnorm qchisq pchisq pnorm
+#' @importFrom stats coef hatvalues residuals fitted weights qnorm qchisq pchisq pnorm ave qf qt
 #'   model.matrix terms uniroot
 #' @export
 resi_pe_asymptotic <- function(model.full,

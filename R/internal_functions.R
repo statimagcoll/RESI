@@ -30,6 +30,7 @@ resi_stat = function(dat, inds, mod.full, mod.reduced, boot.method = "nonparam",
       mod.full = try(update(mod.full, data = boot.data), silent = T)
       if (!(is.null(mod.reduced)) & overall){
         mod.reduced = try(update(mod.reduced, data = boot.data), silent = T)}
+
     }
      else{
       # for clustered data, dat is unique ids and inds is which of the ids
@@ -75,6 +76,109 @@ resi_stat = function(dat, inds, mod.full, mod.reduced, boot.method = "nonparam",
 
   # for models with fail checking, count nboot-nrow(t0) for number of failures
   return(out)
+}
+
+
+.resi_boot_indices <- function(object) {
+  boot_t <- object$boot.results$t
+  if (is.null(dim(boot_t))) boot_t <- matrix(boot_t, ncol = 1L)
+  pos <- 0L
+  indices <- list()
+
+  if (!is.null(object$overall)) {
+    indices$overall <- pos + 1L
+    pos <- pos + 1L
+  }
+
+  if (!is.null(object$coefficients)) {
+    n_coef <- nrow(object$coefficients)
+    indices$coefficients <- list(RESI = pos + seq_len(n_coef))
+    pos <- pos + n_coef
+    if ("CS-RESI" %in% names(object$coefficients)) {
+      indices$coefficients[["CS-RESI"]] <- pos + seq_len(n_coef)
+      pos <- pos + n_coef
+    }
+  }
+
+  if (!is.null(object$anova)) {
+    anova_rows <- which(rownames(object$anova) != "Residuals")
+    n_anova <- length(anova_rows)
+    indices$anova <- list(rows = anova_rows, RESI = pos + seq_len(n_anova))
+    pos <- pos + n_anova
+    if ("CS-RESI" %in% names(object$anova)) {
+      indices$anova[["CS-RESI"]] <- pos + seq_len(n_anova)
+      pos <- pos + n_anova
+    }
+  }
+
+  if (pos != ncol(boot_t)) {
+    stop("Could not match the stored bootstrap estimates to the RESI tables.")
+  }
+  indices
+}
+
+.resi_boot_ci_table <- function(object, table = c("coefficients", "anova", "overall"),
+                                alpha) {
+  table <- match.arg(table)
+  indices <- .resi_boot_indices(object)
+  boot_t <- object$boot.results$t
+  if (is.null(dim(boot_t))) boot_t <- matrix(boot_t, ncol = 1L)
+  point_table <- object[[table]]
+  table_indices <- indices[[table]]
+  probs <- unlist(lapply(alpha, function(a) c(a / 2, 1 - a / 2)))
+  ci_names <- function(name) {
+    prefix <- if (name == "CS-RESI") "CS " else ""
+    unlist(lapply(alpha, function(a) {
+      paste0(prefix, c(a / 2, 1 - a / 2) * 100, "%")
+    }))
+  }
+
+  ci_values <- function(cols, name) {
+    values <- boot_t[, cols, drop = FALSE]
+    out <- t(apply(values, 2L, stats::quantile, probs = probs, na.rm = TRUE))
+    colnames(out) <- ci_names(name)
+    out
+  }
+
+  ci_columns <- grepl("^(CS )?[0-9.]+%$", names(point_table))
+  estimate_columns <- intersect(c("RESI", "CS-RESI"), names(point_table))
+  output <- point_table[, !ci_columns & !names(point_table) %in% estimate_columns,
+                         drop = FALSE]
+  attr(output, "heading") <- attr(point_table, "heading")
+  class(output) <- class(point_table)
+
+  add_estimate <- function(name, cols, rows = seq_len(nrow(point_table))) {
+    estimate <- point_table[, name, drop = FALSE]
+    ci <- matrix(NA_real_, nrow = nrow(point_table), ncol = length(ci_names(name)),
+                 dimnames = list(rownames(point_table), ci_names(name)))
+    ci[rows, ] <- ci_values(cols, name)
+    cbind(output, estimate, as.data.frame(ci, check.names = FALSE))
+  }
+
+  if (table == "overall") {
+    out <- add_estimate("RESI", table_indices, nrow(point_table))
+  } else {
+    rows <- if (table == "anova") table_indices$rows else seq_len(nrow(point_table))
+    out <- output
+    for (name in estimate_columns) {
+      estimate_and_ci <- add_estimate(name, table_indices[[name]], rows)
+      new_columns <- seq.int(ncol(output) + 1L, ncol(estimate_and_ci))
+      out <- cbind(out, estimate_and_ci[, new_columns, drop = FALSE])
+    }
+  }
+
+  attr(out, "heading") <- attr(point_table, "heading")
+  class(out) <- class(point_table)
+  out
+}
+
+.resi_select_ci_table <- function(tab, alpha) {
+  ci_columns <- grepl("^(CS )?[0-9.]+%$", names(tab))
+  requested <- unlist(lapply(alpha, function(a) {
+    bounds <- paste0(c(a / 2, 1 - a / 2) * 100, "%")
+    c(bounds, paste0("CS ", bounds))
+  }))
+  tab[, c(which(!ci_columns), which(names(tab) %in% requested)), drop = FALSE]
 }
 
 # function taken from regtools::nlshc (removing dependency that was causing error)

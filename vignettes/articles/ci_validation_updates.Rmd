@@ -1,0 +1,333 @@
+---
+title: "Confidence Interval Updates: Simulation Results"
+description: >
+  Simulation evaluation of the updated robust RESI confidence intervals for
+  lm/glm models, the new intervals for linear mixed models (lmer/lme), and
+  generalized additive models (mgcv gam/bam).
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+---
+
+```{=html}
+<!--
+AI INSTRUCTIONS FOR FUTURE SESSIONS
+This article is registered in RESI/_pkgdown.yml (articles section).
+All figures are drawn at render time from data/ci_validation_updates.rds, a
+small summary of existing simulation output. The summary was produced by
+tests/make_validation_article_data.R in the AIgams project repository from:
+  lm/glm : gamCalibrationSim/plasmode/{qf_b11560a, qf_split_meatbeta}/summary_table.rds
+  mixed  : resiLongCalibrationSim/split_eval/*.rds (target S_m)
+  GAM    : gamCalibrationSim/gam_package_eval_*.rds, gam_meatbeta_eval_k5_largen.rds
+vignettes/articles/ is excluded from the CRAN tarball via .Rbuildignore.
+-->
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.width = 10, fig.height = 6, out.width = "100%")
+library(ggplot2)
+res <- readRDS("data/ci_validation_updates.rds")
+theme_set(theme_bw(base_size = 12) + theme(legend.position = "bottom"))
+nominal <- geom_hline(yintercept = 0.95, linetype = 2)
+# Monte Carlo 95% band for coverage with 1000 replicates
+mc_band <- annotate("rect", xmin = -Inf, xmax = Inf, ymin = 0.95 - 1.96 * sqrt(0.95 * 0.05 / 1000),
+                    ymax = 0.95 + 1.96 * sqrt(0.95 * 0.05 / 1000), alpha = 0.15)
+```
+
+# Overview
+
+This article evaluates the confidence intervals (CIs) for the robust effect size index (RESI) added or changed in the current development version of RESI. It complements the [asymptotic CI validation article](ci_validation.html), which evaluated the CI methods for `lm` and `glm` in the previous version.
+
+The main change is that each robust fit now uses up to three covariance estimators, each with a separate role:
+
+| Role | Argument | lm/glm | lmerMod/lme | gam/bam |
+|---|---|---|---|---|
+| Tests (summary/Anova p-values) | `vcovfunc`, `vcov.args` | HC3 | CR3 | mgcv `Vp` |
+| RESI point estimate | `resi.vcovfunc`, `resi.vcov.args` | HC0 | CR0 | HC0 |
+| CI variance | `ci.vcov.type` | HC3 | CR2 | HC3 |
+
+The RESI is a population parameter defined by the asymptotic (HC0/CR0-type) sandwich covariance, so the point estimate uses HC0/CR0. Small-sample-corrected estimators (HC3/CR2) are used for tests and for the CI standard errors, where they improve coverage. Use `resi.vcovfunc = stats::vcov` to get the parametric (model-based) RESI.
+
+All results below are from existing simulation runs. Coverage is the proportion of replicates whose 95% CI contains the population RESI. The grey band in coverage figures shows the Monte Carlo 95% range around 0.95 for 1000 replicates.
+
+------------------------------------------------------------------------
+
+# Linear and generalized linear models
+
+## Design
+
+These results use the same `insurance` plasmode design as the [asymptotic CI validation article](ci_validation.html): 1000 bootstrap samples of size $n$ from the `insurance` data. The models are
+
+- `lm`: `log10(charges) ~ ns(age, df = 3) * sex + bmi + smoker + region`;
+- `glm` (binomial): `I(charges > 15000) ~ ns(age, df = 3) * sex + bmi + smoker + region`.
+
+Results use the default quadratic-form (`"qf"`) CI. Robust targets are computed with the HC0 sandwich on the full data. Two versions are compared:
+
+- **Previous**: the RESI estimate and CI both used the HC3 covariance.
+- **Current**: the RESI estimate uses HC0. The CI uses HC3 and adds the variability of the sandwich meat through $\hat\beta$ (`options(RESI.ci.meat_beta = TRUE)`, the default).
+
+Parametric (`stats::vcov`) results are unchanged by the update and are not shown.
+
+```{r lmglm-data}
+lg <- subset(res$lmglm, vcov == "robust" & term != "(Intercept)")
+lg$version <- factor(lg$version, c("Previous", "Current"))
+lg$setting <- paste(lg$model, lg$table)
+```
+
+## Coverage summary
+
+Each line shows the mean coverage across terms; the shaded ribbon shows the range across terms. The current version is close to nominal from $n = 50$ for `lm`. For `glm`, the two versions agree for $n \geq 200$. At $n \leq 100$, logistic fits often show (quasi-)separation, so both versions are unstable there.
+
+```{r lmglm-summary, fig.height = 5}
+agg <- do.call(rbind, lapply(split(lg, list(lg$version, lg$setting, lg$n), drop = TRUE), function(d)
+  data.frame(d[1, c("version", "setting", "n")], mean = mean(d$coverage),
+             min = min(d$coverage), max = max(d$coverage))))
+ggplot(agg, aes(n, mean, colour = version, fill = version)) +
+  mc_band + nominal +
+  geom_ribbon(aes(ymin = min, ymax = max), alpha = 0.15, colour = NA) +
+  geom_line() + geom_point() +
+  facet_wrap(~ setting, nrow = 1) + scale_x_log10() +
+  coord_cartesian(ylim = c(0.2, 1)) +
+  labs(x = "Sample size (log scale)", y = "Coverage (mean and range across terms)",
+       colour = NULL, fill = NULL)
+```
+
+## Coverage by term {.tabset}
+
+### lm coefficients
+
+```{r lm-coef, fig.height = 7}
+cov_by_term <- function(d) {
+  ggplot(d, aes(n, coverage, colour = version)) +
+    mc_band + nominal + geom_line() + geom_point(size = 1) +
+    facet_wrap(~ term) + scale_x_log10() + coord_cartesian(ylim = c(0.5, 1)) +
+    labs(x = "Sample size (log scale)", y = "Coverage", colour = NULL)
+}
+cov_by_term(subset(lg, setting == "lm coefficients"))
+```
+
+### lm ANOVA
+
+```{r lm-anova}
+cov_by_term(subset(lg, setting == "lm anova"))
+```
+
+### glm coefficients
+
+```{r glm-coef, fig.height = 7}
+cov_by_term(subset(lg, setting == "glm coefficients"))
+```
+
+### glm ANOVA
+
+```{r glm-anova}
+cov_by_term(subset(lg, setting == "glm anova"))
+```
+
+## Point estimate bias {.tabset}
+
+Bias of the robust RESI estimate relative to the population (HC0) RESI. The HC3 estimate used previously is biased toward zero for terms with high-leverage observations, such as `smoker` (bias -0.39 at $n = 50$). The HC0 estimate removes most of this bias, which is the main reason coverage improved for `lm`. For the multi-df spline terms, the HC0 estimate is biased upward at $n \leq 200$ (as is any $\chi^2$-based estimate with several degrees of freedom), but the HC3 CI still covers. Both versions converge to the target.
+
+### lm ANOVA
+
+```{r lm-bias}
+bias_by_term <- function(d) {
+  ggplot(d, aes(n, bias, colour = version)) +
+    geom_hline(yintercept = 0, linetype = 2) + geom_line() + geom_point(size = 1) +
+    facet_wrap(~ term, scales = "free_y") + scale_x_log10() +
+    labs(x = "Sample size (log scale)", y = "Bias of RESI estimate", colour = NULL)
+}
+bias_by_term(subset(lg, setting == "lm anova"))
+```
+
+### glm ANOVA (n ≥ 200)
+
+```{r glm-bias}
+bias_by_term(subset(lg, setting == "glm anova" & n >= 200))
+```
+
+------------------------------------------------------------------------
+
+# Linear mixed models
+
+## Design
+
+`resi()` now provides CIs for `lme4::lmer` (`lmerMod`) and `nlme::lme` fits. RESI estimates use a term-specific sample size: the number of clusters for terms that are constant within the outermost cluster, and the number of units at `level` otherwise ([Lyu and Welsh, 2022](https://doi.org/10.1080/01621459.2021.1928512)). Robust intervals use cluster-robust (CR2) scores and a $t$ (or $F$) reference distribution with $g - 1$ degrees of freedom, where $g$ is the number of clusters.
+
+Three hybrid plasmode designs were simulated (1000 replicates per cell). Outcomes were generated from the full-data fit, with random effects resampled from the fitted BLUPs:
+
+- **A**: `mlmRev::egsingle`, `math ~ year + female + black + hispanic + size_100 + lowinc_10 + (1 | schoolid/childid)`.
+- **B**: as A, with a child-level random slope, `(1 | schoolid) + (year | childid:schoolid)`.
+- **STAR** (out-of-sample check, `mlmRev::star`): `math ~ yrs + sx + black + ses + cltype + schtype3 + fl_10 + (1 | sch/sid)`.
+
+The cells cross $g \in \{15, 100\}$ schools with $m \in \{25, 200\}$ students per school. The target is $S_m$, the population RESI for the simulated per-school sample size. Four covariance choices are compared:
+
+| Label | RESI estimate | CI scores |
+|---|---|---|
+| **split-CR2 (default)** | CR0 | CR2 |
+| CR2-CR2 | CR2 | CR2 |
+| earlier draft | CR2 | CR0 |
+| model | model-based (`resi.vcovfunc = stats::vcov`) | model-based, normal reference |
+
+```{r mixed-data}
+mx <- subset(res$mixed, term != "(Intercept)")
+mx$covariance <- factor(mx$covariance, c("split-CR2", "CR2-CR2", "old", "model"),
+                        c("split-CR2 (default)", "CR2-CR2", "earlier draft", "model"))
+mx$cell <- factor(sprintf("g = %d, m = %d", mx$n_schools, mx$n_per_site),
+                  sprintf("g = %d, m = %d", c(15, 15, 100, 100), c(25, 200, 25, 200)))
+mixed_cov <- function(d) {
+  ggplot(d, aes(cell, coverage_S_m, colour = covariance)) +
+    mc_band + nominal +
+    geom_point(position = position_dodge(width = 0.6), alpha = 0.7) +
+    facet_wrap(~ design, ncol = 1) + coord_cartesian(ylim = c(0.8, 1)) +
+    labs(x = NULL, y = "Coverage of S_m (one point per term)", colour = NULL)
+}
+```
+
+## Coverage {.tabset}
+
+Each point is one term. At $g = 15$ schools, the default split-CR2 interval keeps coverage near 0.95 (mean 0.94–0.95, minimum 0.91 for the coefficient and QF ANOVA intervals). CR2-CR2 (minimum 0.88) and the earlier draft (minimum 0.85) undercover for some terms. At $g = 100$, all robust choices perform about the same. Model-based intervals cover well here because the simulated data satisfy the model's assumptions.
+
+### Coefficients (normal CI)
+
+```{r mixed-coef, fig.height = 9}
+mixed_cov(subset(mx, table == "coefficients" & method == "normal"))
+```
+
+### Coefficients (QF CI, default)
+
+```{r mixed-coef-qf, fig.height = 9}
+mixed_cov(subset(mx, table == "coefficients" & method == "qf"))
+```
+
+### ANOVA (QF CI, default)
+
+```{r mixed-anova, fig.height = 9}
+mixed_cov(subset(mx, table == "anova" & method == "qf"))
+```
+
+## Point estimate bias
+
+Relative bias, $(\bar{\hat S} - S_m)/S_m$, for terms with $|S_m| \geq 0.1$; relative bias is unstable for terms near zero. The robust CR0 estimate is biased upward when there are few clusters: at $g = 15$ the median across terms is about +9% to +14%, and some terms exceed +20%. The bias is about +1% at $g = 100$. The model-based estimate is nearly unbiased when the model is correct. If there are few clusters, consider `resi.vcov.args = list(type = "CR2")` or the model-based estimate (see `?resi`).
+
+```{r mixed-bias, fig.height = 9}
+mb <- subset(mx, method == "normal" & abs(S_m) >= 0.1)
+mb$rel_bias <- (mb$mean_est - mb$S_m) / abs(mb$S_m)
+ggplot(mb, aes(cell, rel_bias, colour = covariance)) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_point(position = position_dodge(width = 0.6), alpha = 0.7) +
+  facet_wrap(~ design, ncol = 1) + scale_y_continuous(labels = scales::percent) +
+  labs(x = NULL, y = "Relative bias of RESI estimate (one point per term)", colour = NULL)
+```
+
+------------------------------------------------------------------------
+
+# Generalized additive models
+
+## Design
+
+`resi()` for `mgcv::gam` and `mgcv::bam` fits refits the model matrix of the penalized fit as an unpenalized `lm` or `glm`, treating the spline basis as fixed. It then uses the `lm`/`glm` machinery above, with the HC0 estimate and the HC3 CI. Each replicate resamples the `insurance` data with replacement and adds a null covariate $z \sim U(0, 1)$. It then places knots in the sample, fits a penalized REML `gam`, and calls `resi()` with default settings (robust) and with `resi.vcovfunc = stats::vcov` (model-based). The models use cubic regression splines with basis dimension $k$:
+
+- Gaussian: `log10(charges) ~ smoker + sex + region + children + s(age) + s(bmi) + s(age, by = smoker) + s(bmi, by = smoker) + s(z)`;
+- Binomial: `I(charges > 15000) ~ smoker + sex + region + children + s(age) + s(bmi) + s(z)`.
+
+Targets are the population RESI values from an unpenalized fit to the full data, with population knots. There are 1000 replicates per sample size: $n = 250$–$2000$ for the Gaussian models and $n = 500$–$4000$ for the binomial model. The Gaussian $k = 5$ setting adds 300 replicates at $n = 4000$–$16000$ (robust only).
+
+```{r gam-data}
+gm <- subset(res$gam, term != "(Intercept)")
+gm$covariance <- factor(gm$covariance, c("sandwich", "model"), c("robust (default)", "model-based"))
+gam_cov <- function(d) {
+  ggplot(d, aes(n, coverage, colour = covariance)) +
+    mc_band + nominal + geom_line() + geom_point(size = 1) +
+    facet_wrap(~ term) + scale_x_log10() + coord_cartesian(ylim = c(0.6, 1)) +
+    labs(x = "Sample size (log scale)", y = "Coverage", colour = NULL)
+}
+```
+
+## Coverage {.tabset}
+
+Robust ANOVA coverage is mostly 0.92–0.97, and the null term `s(z)` covers at 0.93 or higher. The exceptions are:
+
+- `s(bmi)`: 0.77–0.87 in the binomial model, 0.81–0.84 in the Gaussian $k = 5$ model at $500 \leq n \leq 2000$, and 0.85–0.89 with $k = 10$ at $n \geq 1000$. Most of the influence for `s(bmi)` comes from a few observations near the boundary knots, so the variance estimate converges slowly. With $k = 5$, coverage reaches 0.93–0.95 at $n \geq 4000$.
+- With $k = 10$ at $n = 250$, there are 25 or more parameters for about 250 observations, and coverage falls to 0.66 for `s(bmi):smokeryes` and 0.88 for `smoker` and `s(age)`. It recovers by $n = 500$–$1000$.
+
+Model-based intervals undercover for `smoker` at small $n$ because the outcome is heteroskedastic across smoking groups.
+
+### Gaussian, k = 5: ANOVA
+
+```{r gam-g5-anova}
+gam_cov(subset(gm, setting == "Gaussian, k = 5" & table == "anova"))
+```
+
+### Gaussian, k = 5: coefficients
+
+```{r gam-g5-coef}
+gam_cov(subset(gm, setting == "Gaussian, k = 5" & table == "coefficients"))
+```
+
+### Gaussian, k = 10: ANOVA
+
+```{r gam-g10-anova}
+gam_cov(subset(gm, setting == "Gaussian, k = 10" & table == "anova"))
+```
+
+### Binomial, k = 5: ANOVA
+
+```{r gam-b5-anova}
+gam_cov(subset(gm, setting == "Binomial, k = 5" & table == "anova"))
+```
+
+### Binomial, k = 5: coefficients
+
+```{r gam-b5-coef}
+gam_cov(subset(gm, setting == "Binomial, k = 5" & table == "coefficients"))
+```
+
+## Point estimate bias {.tabset}
+
+Bias of the RESI estimate for the ANOVA terms, $\bar{\hat S} - S$. Each panel has its own y-axis. Robust and model-based estimates have different targets because they use different covariances. Both converge to their targets as $n$ increases.
+
+```{r gam-bias-fun}
+gam_bias <- function(d) {
+  d$bias <- d$mean_est - d$truth
+  ggplot(d, aes(n, bias, colour = covariance)) +
+    geom_hline(yintercept = 0, linetype = 2) + geom_line() + geom_point(size = 1) +
+    facet_wrap(~ term, scales = "free_y") + scale_x_log10() +
+    labs(x = "Sample size (log scale)", y = "Bias of RESI estimate", colour = NULL)
+}
+```
+
+### Gaussian, k = 5
+
+```{r gam-bias-g5}
+gam_bias(subset(gm, setting == "Gaussian, k = 5" & table == "anova"))
+```
+
+### Gaussian, k = 10
+
+```{r gam-bias-g10}
+gam_bias(subset(gm, setting == "Gaussian, k = 10" & table == "anova"))
+```
+
+### Binomial, k = 5
+
+```{r gam-bias-b5}
+gam_bias(subset(gm, setting == "Binomial, k = 5" & table == "anova"))
+```
+
+## gam and bam
+
+`bam` fits use the same knots as `gam`, but a different basis within each smooth. RESI estimates and normal CIs are identical. Multi-degree-of-freedom QF bounds can differ in the third decimal place, because the QF variance depends on the parameterization. The difference is of order $1/n$, which is smaller than the CI width (order $n^{-1/2}$).
+
+------------------------------------------------------------------------
+
+# Session info
+
+```{r session}
+sessionInfo()
+```

@@ -69,9 +69,7 @@ plot.resi = function(x, alpha = NULL, ycex.axis = NULL, yaxis.args = list(),
         } else if (is.null(x$boot.results)) {
           stop("\nSpecified alpha not found in the resi object")
         } else {
-          CIs = apply(x$boot.results$t[,2:(1+nrow(x$coefficients))], 2,  quantile, probs = c(alpha/2, 1-alpha/2), na.rm = TRUE)
-          CIs = t(CIs)
-          x$coefficients[1:nrow(CIs), c(paste(alpha/2*100, "%", sep=""), paste((1-rev(alpha)/2)*100, "%", sep=""))] = CIs
+          x$coefficients <- .resi_boot_ci_table(x, "coefficients", alpha)
         }
       }
     }
